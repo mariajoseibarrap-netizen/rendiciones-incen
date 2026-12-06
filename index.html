@@ -2,13 +2,21 @@
 <html lang="es" translate="no">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="google" content="notranslate" />
-  <title>Rendiciones INCEN</title>
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Rendiciones INCEN" />
+  <title>Portal Rendiciones - INCEN</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    input, select, textarea { font-size: 16px !important; }
+  </style>
 </head>
 <body class="bg-slate-100 text-slate-900 min-h-screen">
   <div id="root"></div>
@@ -16,481 +24,408 @@
   <script type="text/babel">
     const { useState, useEffect } = React;
 
-    // Debe ser la URL de App web terminada en /exec
+    // Reemplaza por tu URL de implementación Apps Script terminada en /exec
     const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyrqEPTq-wgW-anRaer4wCdra3LAWqKZxKMceTDOliZbR-i9fqcXbSaa1-P7x0WsxXD/exec";
+    const SESSION_KEY = "incen_sesion_v1";
+
+    function formatearRutVisual(rut) {
+      const limpio = (rut || "").toString().replace(/[^0-9kK]/g, "").toUpperCase();
+      if (limpio.length < 2) return limpio;
+      const cuerpo = limpio.slice(0, -1);
+      const dv = limpio.slice(-1);
+      const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      return ⁠ ${conPuntos}-${dv} ⁠;
+    }
 
     function App() {
-      const [trabajadorLogueado, setTrabajadorLogueado] = useState({
-        nombre: "Usuario INCEN",
-        rut: "",
-        unidad: "Operaciones"
-      });
-      const [solicitudes, setSolicitudes] = useState(() => {
+      const [sesion, setSesion] = useState(() => {
         try {
-          return JSON.parse(localStorage.getItem("incen_solicitudes") || "[]");
+          const raw = sessionStorage.getItem(SESSION_KEY);
+          return raw ? JSON.parse(raw) : null;
         } catch {
-          return [];
-        }
-      });
-      const [colaSinConexion, setColaSinConexion] = useState(() => {
-        try {
-          return JSON.parse(localStorage.getItem("incen_offline_queue") || "[]");
-        } catch {
-          return [];
+          return null;
         }
       });
 
-      const [rendicionSeleccionadaId, setRendicionSeleccionadaId] = useState("");
+      const [rutLogin, setRutLogin] = useState("");
+      const [claveLogin, setClaveLogin] = useState("");
+      const [cargandoLogin, setCargandoLogin] = useState(false);
+      const [errorLogin, setErrorLogin] = useState("");
+
+      // Formulario trabajador
       const [tipoSolicitud, setTipoSolicitud] = useState("Rendición de Gastos");
-      const [destinoObra, setDestinoObra] = useState("");
-      const [motivoSolicitud, setMotivoSolicitud] = useState("");
+      const [numeroRendicion, setNumeroRendicion] = useState("");
+      const [destino, setDestino] = useState("");
+      const [motivo, setMotivo] = useState("");
+      const [monto, setMonto] = useState("");
+      const [detalleDocumentos, setDetalleDocumentos] = useState("");
+      const [enviando, setEnviando] = useState(false);
+      const [aviso, setAviso] = useState(null);
 
-      const [docsTemp, setDocsTemp] = useState([]);
-      const [docTipo, setDocTipo] = useState("Boleta");
-      const [docFolio, setDocFolio] = useState("");
-      const [docSinNumero, setDocSinNumero] = useState(false);
-      const [docSinRespaldo, setDocSinRespaldo] = useState(false);
-      const [docComercio, setDocComercio] = useState("");
-      const [docMonto, setDocMonto] = useState("");
-      const [docArchivo, setDocArchivo] = useState(null);
+      // Vista principal (solo admin)
+      const [registrosAdmin, setRegistrosAdmin] = useState([]);
+      const [cargandoAdmin, setCargandoAdmin] = useState(false);
+      const [errorAdmin, setErrorAdmin] = useState("");
 
-      useEffect(() => {
-        localStorage.setItem("incen_solicitudes", JSON.stringify(solicitudes));
-      }, [solicitudes]);
-
-      useEffect(() => {
-        localStorage.setItem("incen_offline_queue", JSON.stringify(colaSinConexion));
-      }, [colaSinConexion]);
-
-      // Sincroniza estados desde Google Sheets al cargar el portal
-      useEffect(() => {
-        const urlActiva = (WEBHOOK_URL || "").trim();
-        if (!urlActiva || urlActiva.includes("TU_ID_DE_IMPLEMENTACION") || urlActiva.includes("/library/")) return;
-
-        fetch(urlActiva)
-          .then(res => res.json())
-          .then(json => {
-            if (!json || !json.ok || !Array.isArray(json.data)) return;
-
-            setSolicitudes(prev => {
-              const actualizadas = prev.map(item => {
-                const match = json.data.find(row =>
-                  (item.codigoRecepcion && row.codigoRecepcion === item.codigoRecepcion) ||
-                  (item.numeroRendicion && item.numeroRendicion !== "PENDIENTE" && row.numeroRendicion === item.numeroRendicion)
-                );
-                if (!match) return item;
-                return {
-                  ...item,
-                  numeroRendicion: match.numeroRendicion || item.numeroRendicion,
-                  estado: match.estado || item.estado
-                };
-              });
-
-              json.data.forEach((row, idx) => {
-                const yaExiste = actualizadas.some(item =>
-                  row.codigoRecepcion && item.codigoRecepcion === row.codigoRecepcion
-                );
-                if (!yaExiste && row.trabajador) {
-                  actualizadas.push({
-                    id: "SHEET-" + idx + "-" + (row.codigoRecepcion || Date.now()),
-                    codigoRecepcion: row.codigoRecepcion,
-                    numeroRendicion: row.numeroRendicion || "PENDIENTE",
-                    trabajador: row.trabajador,
-                    rut: row.rut,
-                    estado: row.estado || "PENDIENTE",
-                    monto: 0
-                  });
-                }
-              });
-
-              return actualizadas;
-            });
-          })
-          .catch(() => {});
-      }, []);
-
-      function manejarArchivo(e) {
-        const file = e.target.files && e.target.files[0];
-        if (!file) {
-          setDocArchivo(null);
-          return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-          const base64Full = String(reader.result || "");
-          const base64Data = base64Full.includes(",")
-            ? base64Full.split(",")[1]
-            : base64Full;
-          setDocArchivo({
-            name: file.name,
-            mimeType: file.type || "application/octet-stream",
-            base64: base64Data
-          });
-        };
-        reader.readAsDataURL(file);
-      }
-
-      function agregarDocumento(e) {
-        e.preventDefault();
-        const montoNum = Number(docMonto);
-        if (!montoNum || montoNum <= 0) {
-          return alert("Ingresa un monto válido mayor a 0.");
-        }
-
-        const folioFinal = docSinRespaldo
-          ? "SIN RESPALDO"
-          : (docSinNumero ? "S/N (Con respaldo)" : (docFolio.trim() || "S/N"));
-
-        const nuevoDoc = {
-          id: "DOC-" + Date.now(),
-          tipo: docTipo,
-          folio: folioFinal,
-          sinNumero: docSinNumero,
-          sinRespaldo: docSinRespaldo,
-          comercio: docComercio.trim(),
-          monto: montoNum,
-          archivo: docArchivo
-        };
-
-        setDocsTemp(prev => [...prev, nuevoDoc]);
-        setDocFolio("");
-        setDocSinNumero(false);
-        setDocSinRespaldo(false);
-        setDocComercio("");
-        setDocMonto("");
-        setDocArchivo(null);
-      }
-
-      async function enviarAGoogleSheets(payload) {
-        if (!navigator.onLine) {
-          throw new Error("Sin conexión a internet");
-        }
-        const urlActiva = (WEBHOOK_URL || "").trim();
-        if (!urlActiva || urlActiva.includes("TU_ID_DE_IMPLEMENTACION")) {
-          return "LOCAL-" + Math.floor(100000 + Math.random() * 900000);
-        }
-
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 12000);
+      async function cargarPortalPrincipal(datosSesion) {
+        if (!datosSesion || datosSesion.rol !== "admin") return;
+        setCargandoAdmin(true);
+        setErrorAdmin("");
         try {
-          await fetch(urlActiva, {
+          const url = ⁠ ${WEBHOOK_URL}?rut=${encodeURIComponent(datosSesion.rut)}&clave=${encodeURIComponent(datosSesion.clave)} ⁠;
+          const resp = await fetch(url);
+          const data = await resp.json();
+          if (!data.ok) {
+            throw new Error(data.error || "No se pudieron cargar las rendiciones.");
+          }
+          setRegistrosAdmin(data.registros || []);
+        } catch (err) {
+          setErrorAdmin(err.message || "Error al cargar el portal principal.");
+        } finally {
+          setCargandoAdmin(false);
+        }
+      }
+
+      useEffect(() => {
+        if (sesion && sesion.rol === "admin") {
+          cargarPortalPrincipal(sesion);
+        }
+      }, [sesion]);
+
+      async function iniciarSesion(e) {
+        e.preventDefault();
+        setErrorLogin("");
+        setCargandoLogin(true);
+
+        const rutForm = formatearRutVisual(rutLogin);
+        try {
+          const resp = await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "login",
+              rut: rutForm,
+              clave: claveLogin.trim()
+            })
+          });
+
+          const data = await resp.json();
+          if (!data.ok) {
+            throw new Error(data.error || "RUT o clave incorrectos.");
+          }
+
+          const nuevaSesion = {
+            rut: data.rutFormateado || rutForm,
+            nombre: data.nombre || "Usuario INCEN",
+            correo: data.correo || "",
+            rol: data.rol || "trabajador",
+            clave: claveLogin.trim()
+          };
+
+          setSesion(nuevaSesion);
+          setClaveLogin("");
+          try {
+            sessionStorage.setItem(SESSION_KEY, JSON.stringify(nuevaSesion));
+          } catch {}
+        } catch (err) {
+          setErrorLogin(err.message || "No se pudo validar el acceso.");
+        } finally {
+          setCargandoLogin(false);
+        }
+      }
+
+      function cerrarSesion() {
+        setSesion(null);
+        setRegistrosAdmin([]);
+        setAviso(null);
+        try {
+          sessionStorage.removeItem(SESSION_KEY);
+        } catch {}
+      }
+
+      async function enviarRendicion(e) {
+        e.preventDefault();
+        if (!sesion) return;
+        setEnviando(true);
+        setAviso(null);
+
+        try {
+          const montoNum = Number(monto || 0);
+          if (!montoNum || montoNum <= 0) {
+            throw new Error("Ingresa un monto mayor a $0.");
+          }
+
+          const payload = {
+            rut: sesion.rut,
+            clave: sesion.clave,
+            trabajador: sesion.nombre,
+            correo: sesion.correo,
+            tipoSolicitud,
+            numeroRendicion: numeroRendicion.trim(),
+            destino: destino.trim(),
+            motivo: motivo.trim(),
+            monto: montoNum,
+            detalleDocumentos: detalleDocumentos.trim(),
+            estado: "Solicitado (Por Transferir)"
+          };
+
+          await fetch(WEBHOOK_URL, {
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify(payload),
-            signal: controller.signal
+            body: JSON.stringify(payload)
           });
-          clearTimeout(timeout);
-          return "REC-" + Math.floor(100000 + Math.random() * 900000) + "-INCEN";
+
+          setAviso({
+            tipo: "ok",
+            texto: ⁠ Rendición enviada a tu RUT (${sesion.rut}). ⁠
+          });
+          setNumeroRendicion("");
+          setDestino("");
+          setMotivo("");
+          setMonto("");
+          setDetalleDocumentos("");
+
+          if (sesion.rol === "admin") {
+            cargarPortalPrincipal(sesion);
+          }
         } catch (err) {
-          clearTimeout(timeout);
-          throw err;
+          setAviso({
+            tipo: "error",
+            texto: err.message || "Error al enviar la rendición."
+          });
+        } finally {
+          setEnviando(false);
         }
       }
 
-      async function enviarRendicionFinal() {
-        if (docsTemp.length === 0) {
-          return alert("Agrega al menos un documento o gasto antes de enviar.");
-        }
+      if (!sesion) {
+        return (
+          <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-md p-6 space-y-5">
+              <div>
+                <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-slate-900 text-white px-2.5 py-1 rounded-full">
+                  Finanzas INCEN
+                </span>
+                <h1 className="text-2xl font-bold text-slate-900 pt-2">Acceso al Portal</h1>
+                <p className="text-sm text-slate-600">
+                  Ingresa con tu RUT y clave asignada.
+                </p>
+              </div>
 
-        const target = solicitudes.find(s => String(s.id) === String(rendicionSeleccionadaId));
-        const totalRendido = docsTemp.reduce((acc, d) => acc + Number(d.monto || 0), 0);
-        const tieneSinRespaldo = docsTemp.some(d => d.sinRespaldo);
-        const nuevoEstado = !target
-          ? "PENDIENTE"
-          : (tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)");
+              <form onSubmit={iniciarSesion} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">RUT</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej: 17.058.859-2"
+                    value={rutLogin}
+                    onChange={(e) => setRutLogin(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
 
-        const resumenDocs = docsTemp.map(function(d) {
-          return (d.tipo || "") + " " + (d.folio || "") + " - " + (d.comercio || "");
-        });
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Clave</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Ingresa tu clave"
+                    value={claveLogin}
+                    onChange={(e) => setClaveLogin(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
 
-        const numeroRendicionFinal = target?.numeroRendicion || "PENDIENTE";
+                {errorLogin && (
+                  <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl p-3">
+                    {errorLogin}
+                  </p>
+                )}
 
-        const payload = {
-          numeroRendicion: numeroRendicionFinal,
-          tipoSolicitud: target?.tipoSolicitud || tipoSolicitud || "PENDIENTE",
-          trabajador: target?.trabajador || trabajadorLogueado?.nombre || "",
-          rut: target?.rut || trabajadorLogueado?.rut || "",
-          unidad: target?.unidad || trabajadorLogueado?.unidad || "",
-          destino: target?.destino || destinoObra || "",
-          motivo: target?.motivo || motivoSolicitud || "",
-          monto: totalRendido,
-          estado: nuevoEstado,
-          fechaLimite: target?.fechaLimite || "",
-          detalleDocumentos: resumenDocs,
-          archivos: docsTemp.filter(d => d.archivo).map(d => ({
-            folio: String(d.folio || "").replace(/[^a-zA-Z0-9_-]/g, "_"),
-            tipo: d.tipo,
-            mimeType: d.archivo.mimeType,
-            base64: d.archivo.base64
-          }))
-        };
-
-        try {
-          const code = await enviarAGoogleSheets(payload);
-          if (target) {
-            setSolicitudes(prev => prev.map(s => String(s.id) === String(target.id) ? {
-              ...s,
-              codigoRecepcion: code,
-              syncPendiente: false,
-              documentos: [...(s.documentos || []), ...docsTemp],
-              estado: nuevoEstado
-            } : s));
-          } else {
-            setSolicitudes(prev => [{
-              id: "REND-" + Date.now(),
-              numeroRendicion: numeroRendicionFinal,
-              tipoSolicitud: payload.tipoSolicitud,
-              trabajador: payload.trabajador,
-              rut: payload.rut,
-              unidad: payload.unidad,
-              destino: payload.destino,
-              motivo: payload.motivo,
-              monto: totalRendido,
-              estado: nuevoEstado,
-              codigoRecepcion: code,
-              syncPendiente: false,
-              documentos: [...docsTemp]
-            }, ...prev]);
-          }
-
-          setDocsTemp([]);
-          setDestinoObra("");
-          setMotivoSolicitud("");
-          alert("Rendición enviada en estado " + nuevoEstado + ". Código: " + code);
-        } catch (err) {
-          if (target) {
-            setSolicitudes(prev => prev.map(s => String(s.id) === String(target.id) ? {
-              ...s,
-              syncPendiente: true,
-              documentos: [...(s.documentos || []), ...docsTemp],
-              estado: nuevoEstado
-            } : s));
-          } else {
-            setSolicitudes(prev => [{
-              id: "REND-" + Date.now(),
-              numeroRendicion: numeroRendicionFinal,
-              tipoSolicitud: payload.tipoSolicitud,
-              trabajador: payload.trabajador,
-              rut: payload.rut,
-              unidad: payload.unidad,
-              destino: payload.destino,
-              motivo: payload.motivo,
-              monto: totalRendido,
-              estado: nuevoEstado,
-              syncPendiente: true,
-              documentos: [...docsTemp]
-            }, ...prev]);
-          }
-
-          setColaSinConexion(prev => [...prev, { idSolicitud: target?.id || Date.now(), payload }]);
-          setDocsTemp([]);
-          alert("Sin conexión o error al enviar. Guardado en cola local.");
-        }
+                <button
+                  type="submit"
+                  disabled={cargandoLogin}
+                  className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-semibold py-3.5 rounded-xl transition"
+                >
+                  {cargandoLogin ? "Validando..." : "Ingresar"}
+                </button>
+              </form>
+            </div>
+          </div>
+        );
       }
 
       return (
-        <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
-          <header className="bg-white rounded-xl shadow p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-            <div>
-              <h1 className="text-xl font-bold text-slate-800">Portal de Rendiciones INCEN</h1>
-              <p className="text-sm text-slate-500">
-                Trabajador: <span className="font-medium text-slate-700">{trabajadorLogueado.nombre}</span>
-                {trabajadorLogueado.rut ? " (" + trabajadorLogueado.rut + ")" : ""}
-              </p>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
-              <input
-                type="text"
-                placeholder="Nombre trabajador"
-                value={trabajadorLogueado.nombre}
-                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, nombre: e.target.value })}
-                className="border rounded-lg px-2.5 py-1.5"
-              />
-              <input
-                type="text"
-                placeholder="RUT"
-                value={trabajadorLogueado.rut}
-                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, rut: e.target.value })}
-                className="border rounded-lg px-2.5 py-1.5"
-              />
-              <input
-                type="text"
-                placeholder="Unidad / Área"
-                value={trabajadorLogueado.unidad}
-                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, unidad: e.target.value })}
-                className="border rounded-lg px-2.5 py-1.5"
-              />
+        <div className="min-h-screen pb-10">
+          <header className="sticky top-0 z-10 bg-slate-900 text-white px-4 py-3.5 shadow">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-slate-300 truncate">
+                  {sesion.nombre} · {sesion.rol === "admin" ? "Administradora" : "Trabajador"}
+                </p>
+                <p className="text-sm font-semibold">RUT: {sesion.rut}</p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarSesion}
+                className="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-2 rounded-lg"
+              >
+                Salir
+              </button>
             </div>
           </header>
 
-          <section className="bg-white rounded-xl shadow p-5 space-y-4">
-            <h2 className="text-base font-semibold text-slate-800">Datos de la Rendición</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <main className="max-w-4xl mx-auto p-4 space-y-6">
+            <section className="max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
-                  Nº de Rendición existente (opcional)
-                </label>
-                <select
-                  value={rendicionSeleccionadaId}
-                  onChange={e => setRendicionSeleccionadaId(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                <h1 className="text-xl font-bold text-slate-900">Solicitar Rendición</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  RUT bloqueado a tu cuenta: <strong>{sesion.rut}</strong>
+                </p>
+              </div>
+
+              {aviso && (
+                <div
+                  className={`rounded-xl p-3.5 text-sm border ${
+                    aviso.tipo === "ok"
+                      ? "bg-emerald-50 text-emerald-900 border-emerald-200"
+                      : "bg-red-50 text-red-900 border-red-200"
+                  }`}
                 >
-                  <option value="">Sin Nº (se enviará como PENDIENTE)</option>
-                  {solicitudes.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.numeroRendicion || "PENDIENTE"} - {s.destino || s.tipoSolicitud}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Destino / Obra</label>
-                <input
-                  type="text"
-                  placeholder="Ej: Obra Norte / Oficina Central"
-                  value={destinoObra}
-                  onChange={e => setDestinoObra(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">Motivo</label>
-                <input
-                  type="text"
-                  placeholder="Motivo del gasto o viaje"
-                  value={motivoSolicitud}
-                  onChange={e => setMotivoSolicitud(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                />
-              </div>
-            </div>
-          </section>
-
-          <section className="bg-white rounded-xl shadow p-5 space-y-4">
-            <h2 className="text-base font-semibold text-slate-800">Agregar Documento o Gasto</h2>
-            <form onSubmit={agregarDocumento} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-              <select
-                value={docTipo}
-                onChange={e => setDocTipo(e.target.value)}
-                className="border rounded-lg px-3 py-2 text-sm bg-white"
-              >
-                <option value="Boleta">Boleta</option>
-                <option value="Factura">Factura</option>
-                <option value="Vale">Vale</option>
-                <option value="Otro">Otro</option>
-              </select>
-              <input
-                type="text"
-                placeholder="Nº Folio / Documento"
-                value={docFolio}
-                disabled={docSinNumero || docSinRespaldo}
-                onChange={e => setDocFolio(e.target.value)}
-                className="border rounded-lg px-3 py-2 text-sm disabled:bg-slate-100"
-              />
-              <input
-                type="text"
-                placeholder="Comercio / Proveedor"
-                value={docComercio}
-                onChange={e => setDocComercio(e.target.value)}
-                className="border rounded-lg px-3 py-2 text-sm"
-              />
-              <input
-                type="number"
-                placeholder="Monto ($)"
-                value={docMonto}
-                onChange={e => setDocMonto(e.target.value)}
-                className="border rounded-lg px-3 py-2 text-sm"
-              />
-
-              <label className="flex items-center gap-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={docSinNumero}
-                  onChange={e => setDocSinNumero(e.target.checked)}
-                />
-                Sin número (con respaldo)
-              </label>
-
-              <label className="flex items-center gap-2 text-xs text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={docSinRespaldo}
-                  onChange={e => setDocSinRespaldo(e.target.checked)}
-                />
-                Sin respaldo
-              </label>
-
-              <input
-                type="file"
-                onChange={manejarArchivo}
-                className="text-xs text-slate-600"
-              />
-
-              <button
-                type="submit"
-                className="bg-slate-800 hover:bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-medium"
-              >
-                + Agregar ítem
-              </button>
-            </form>
-
-            {docsTemp.length > 0 && (
-              <div className="border-t pt-3 space-y-2">
-                <div className="text-xs font-semibold text-slate-600">
-                  Ítems listos para enviar ({docsTemp.length}) — Total: $
-                  {docsTemp.reduce((acc, d) => acc + Number(d.monto || 0), 0).toLocaleString("es-CL")}
+                  {aviso.texto}
                 </div>
-                <ul className="divide-y text-sm">
-                  {docsTemp.map(d => (
-                    <li key={d.id} className="py-1.5 flex justify-between items-center">
-                      <span>
-                        <strong>{d.tipo}</strong> · Folio: {d.folio} · {d.comercio || "Sin comercio"}
-                      </span>
-                      <span className="font-semibold">${Number(d.monto).toLocaleString("es-CL")}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+              )}
 
-            <div className="pt-2 flex justify-end">
-              <button
-                type="button"
-                onClick={enviarRendicionFinal}
-                className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold"
-              >
-                Enviar Rendición Final
-              </button>
-            </div>
-          </section>
+              <form onSubmit={enviarRendicion} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Tipo de solicitud</label>
+                  <select
+                    value={tipoSolicitud}
+                    onChange={(e) => setTipoSolicitud(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3"
+                  >
+                    <option value="Rendición de Gastos">Rendición de Gastos</option>
+                    <option value="Fondo a Rendir">Fondo a Rendir</option>
+                    <option value="Viático / Traslado">Viático / Traslado</option>
+                  </select>
+                </div>
 
-          <section className="bg-white rounded-xl shadow p-5 space-y-3">
-            <h2 className="text-base font-semibold text-slate-800">
-              Rendiciones Registradas ({solicitudes.length}) · Cola offline ({colaSinConexion.length})
-            </h2>
-            {solicitudes.length === 0 ? (
-              <p className="text-sm text-slate-500">Aún no hay rendiciones enviadas en este equipo.</p>
-            ) : (
-              <div className="space-y-2">
-                {solicitudes.map(s => (
-                  <div key={s.id} className="border rounded-lg p-3 text-sm flex flex-col sm:flex-row sm:justify-between gap-1">
-                    <div>
-                      <span className="font-bold text-slate-800">{s.numeroRendicion || "PENDIENTE"}</span>
-                      {" — "}
-                      <span>{s.trabajador || trabajadorLogueado.nombre}</span>
-                      {s.destino ? " · " + s.destino : ""}
-                    </div>
-                    <div className="text-right">
-                      <span className="font-semibold">${Number(s.monto || 0).toLocaleString("es-CL")}</span>
-                      {" · "}
-                      <span className="text-blue-700 font-medium">{s.estado}</span>
-                    </div>
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">N° de Rendición</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 1045 (opcional)"
+                    value={numeroRendicion}
+                    onChange={(e) => setNumeroRendicion(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Destino / Obra</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Santiago / Obra"
+                    value={destino}
+                    onChange={(e) => setDestino(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Motivo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej: Compra de materiales o traslado"
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Monto ($)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    required
+                    placeholder="Ej: 25000"
+                    value={monto}
+                    onChange={(e) => setMonto(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Detalle documentos</label>
+                  <textarea
+                    rows="2"
+                    placeholder="Boletas, facturas o detalle"
+                    value={detalleDocumentos}
+                    onChange={(e) => setDetalleDocumentos(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={enviando}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white font-bold py-4 rounded-xl transition"
+                >
+                  {enviando ? "Enviando..." : "Enviar Solicitud"}
+                </button>
+              </form>
+            </section>
+
+            {sesion.rol === "admin" && (
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-900">Portal Principal (Solo Administradora)</h2>
+                  <button
+                    type="button"
+                    onClick={() => cargarPortalPrincipal(sesion)}
+                    className="text-xs bg-slate-900 text-white px-3 py-2 rounded-lg"
+                  >
+                    Actualizar
+                  </button>
+                </div>
+
+                {cargandoAdmin && <p className="text-sm text-slate-500">Cargando registros...</p>}
+                {errorAdmin && <p className="text-sm text-red-600">{errorAdmin}</p>}
+
+                {!cargandoAdmin && !errorAdmin && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-600">
+                          <th className="py-2 pr-3">Trabajador</th>
+                          <th className="py-2 pr-3">RUT</th>
+                          <th className="py-2 pr-3">Motivo</th>
+                          <th className="py-2 pr-3">Monto</th>
+                          <th className="py-2">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {registrosAdmin.map((r, i) => (
+                          <tr key={i} className="border-b border-slate-100">
+                            <td className="py-2.5 pr-3">{r.Trabajador || r.trabajador || "-"}</td>
+                            <td className="py-2.5 pr-3">{r.RUT || r.rut || "-"}</td>
+                            <td className="py-2.5 pr-3">{r.Motivo || r.motivo || "-"}</td>
+                            <td className="py-2.5 pr-3">${Number(r.Monto || r.monto || 0).toLocaleString("es-CL")}</td>
+                            <td className="py-2.5 font-medium">{r.Estado || r.estado || "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                ))}
-              </div>
+                )}
+              </section>
             )}
-          </section>
+          </main>
         </div>
       );
     }
