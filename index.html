@@ -16,8 +16,8 @@
   <script type="text/babel">
     const { useState, useEffect } = React;
 
-    // URL fija del webhook de Google Apps Script (no visible para los trabajadores)
-    const WEBHOOK_URL = "https://script.google.com/macros/library/d/1ZM52c_PWMKW-8ttn1jdH0U0gplCWU3vChJXwGL5LI76aftJNyKiN4K02/12";
+    // Debe ser la URL de App web terminada en /exec
+    const WEBHOOK_URL = "https://script.google.com/macros/s/TU_ID_DE_IMPLEMENTACION/exec";
 
     function App() {
       const [trabajadorLogueado, setTrabajadorLogueado] = useState({
@@ -61,6 +61,53 @@
       useEffect(() => {
         localStorage.setItem("incen_offline_queue", JSON.stringify(colaSinConexion));
       }, [colaSinConexion]);
+
+      // Sincroniza estados desde Google Sheets al cargar el portal
+      useEffect(() => {
+        const urlActiva = (WEBHOOK_URL || "").trim();
+        if (!urlActiva || urlActiva.includes("TU_ID_DE_IMPLEMENTACION") || urlActiva.includes("/library/")) return;
+
+        fetch(urlActiva)
+          .then(res => res.json())
+          .then(json => {
+            if (!json || !json.ok || !Array.isArray(json.data)) return;
+
+            setSolicitudes(prev => {
+              const actualizadas = prev.map(item => {
+                const match = json.data.find(row =>
+                  (item.codigoRecepcion && row.codigoRecepcion === item.codigoRecepcion) ||
+                  (item.numeroRendicion && item.numeroRendicion !== "PENDIENTE" && row.numeroRendicion === item.numeroRendicion)
+                );
+                if (!match) return item;
+                return {
+                  ...item,
+                  numeroRendicion: match.numeroRendicion || item.numeroRendicion,
+                  estado: match.estado || item.estado
+                };
+              });
+
+              json.data.forEach((row, idx) => {
+                const yaExiste = actualizadas.some(item =>
+                  row.codigoRecepcion && item.codigoRecepcion === row.codigoRecepcion
+                );
+                if (!yaExiste && row.trabajador) {
+                  actualizadas.push({
+                    id: "SHEET-" + idx + "-" + (row.codigoRecepcion || Date.now()),
+                    codigoRecepcion: row.codigoRecepcion,
+                    numeroRendicion: row.numeroRendicion || "PENDIENTE",
+                    trabajador: row.trabajador,
+                    rut: row.rut,
+                    estado: row.estado || "PENDIENTE",
+                    monto: 0
+                  });
+                }
+              });
+
+              return actualizadas;
+            });
+          })
+          .catch(() => {});
+      }, []);
 
       function manejarArchivo(e) {
         const file = e.target.files && e.target.files[0];
@@ -119,7 +166,7 @@
           throw new Error("Sin conexión a internet");
         }
         const urlActiva = (WEBHOOK_URL || "").trim();
-        if (!urlActiva || urlActiva.includes("PEGA_AQUI")) {
+        if (!urlActiva || urlActiva.includes("TU_ID_DE_IMPLEMENTACION")) {
           return "LOCAL-" + Math.floor(100000 + Math.random() * 900000);
         }
 
