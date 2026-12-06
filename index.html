@@ -35,8 +35,7 @@
       const cuerpo = limpio.slice(0, -1);
       const dv = limpio.slice(-1);
       const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-      return ⁠ ${conPuntos}-${dv} ⁠;
-    }
+      return conPuntos + "-" + dv;
 
     function App() {
       const [sesion, setSesion] = useState(() => {
