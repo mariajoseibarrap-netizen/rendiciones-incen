@@ -279,7 +279,7 @@
         setDocArchivo(null);
       }
 
-  async function enviarRendicionFinal() {
+ async function enviarRendicionFinal() {
   if (docsTemp.length === 0) return alert("Agrega al menos un documento o gasto antes de enviar.");
 
   const target = solicitudes.find(s => s.id === rendicionSeleccionadaId);
@@ -310,6 +310,9 @@
     }))
   };
 
+  // Si aquí abajo en tu archivo hay más líneas (por ejemplo el fetch / envío a tu API o limpieza de estado),
+  // déjalas tal como están justo después de ⁠ const payload = { ... }; ⁠.
+ }
         try {
           const code = await enviarAGoogleSheets(payload);
           setSolicitudes(prev => prev.map(s => s.id === target.id ? {
