@@ -16,15 +16,15 @@
   <script type="text/babel">
     const { useState, useEffect } = React;
 
+    // URL fija del webhook de Google Apps Script (no visible para los trabajadores)
+    const WEBHOOK_URL = "PEGA_AQUI_TU_URL_DE_APPS_SCRIPT_EXEC";
+
     function App() {
       const [trabajadorLogueado, setTrabajadorLogueado] = useState({
         nombre: "Usuario INCEN",
         rut: "",
         unidad: "Operaciones"
       });
-      const [webhookUrl, setWebhookUrl] = useState(
-        localStorage.getItem("incen_webhook") || ""
-      );
       const [solicitudes, setSolicitudes] = useState(() => {
         try {
           return JSON.parse(localStorage.getItem("incen_solicitudes") || "[]");
@@ -61,10 +61,6 @@
       useEffect(() => {
         localStorage.setItem("incen_offline_queue", JSON.stringify(colaSinConexion));
       }, [colaSinConexion]);
-
-      useEffect(() => {
-        localStorage.setItem("incen_webhook", webhookUrl);
-      }, [webhookUrl]);
 
       function manejarArchivo(e) {
         const file = e.target.files && e.target.files[0];
@@ -122,14 +118,15 @@
         if (!navigator.onLine) {
           throw new Error("Sin conexión a internet");
         }
-        if (!webhookUrl.trim()) {
+        const urlActiva = (WEBHOOK_URL || "").trim();
+        if (!urlActiva || urlActiva.includes("PEGA_AQUI")) {
           return "LOCAL-" + Math.floor(100000 + Math.random() * 900000);
         }
 
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
-          await fetch(webhookUrl.trim(), {
+          await fetch(urlActiva, {
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -320,18 +317,6 @@
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
               </div>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-600 mb-1">
-                Webhook Google Apps Script (opcional)
-              </label>
-              <input
-                type="url"
-                placeholder="https://script.google.com/macros/s/.../exec"
-                value={webhookUrl}
-                onChange={e => setWebhookUrl(e.target.value)}
-                className="w-full border rounded-lg px-3 py-2 text-sm"
-              />
             </div>
           </section>
 
