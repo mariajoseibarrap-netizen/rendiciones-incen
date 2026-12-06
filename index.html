@@ -279,35 +279,36 @@
         setDocArchivo(null);
       }
 
-      async function enviarRendicionFinal() {
-        if (!rendicionSeleccionadaId) return alert("Selecciona el N° de Rendición asignado por Finanzas.");
-        if (docsTemp.length === 0) return alert("Agrega al menos un documento o gasto antes de enviar.");
+  async function enviarRendicionFinal() {
+  if (docsTemp.length === 0) return alert("Agrega al menos un documento o gasto antes de enviar.");
 
-        const target = solicitudes.find(s => s.id === rendicionSeleccionadaId);
-        const totalRendido = docsTemp.reduce((acc, d) => acc + d.monto, 0);
-        const tieneSinRespaldo = docsTemp.some(d => d.sinRespaldo);
-        const nuevoEstado = tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)";
-        const resumenDocs = docsTemp.map(d => `${d.tipo} ${d.folio} - ${d.comercio}: $${d.monto}`).join(" | ");
+  const target = solicitudes.find(s => s.id === rendicionSeleccionadaId);
+  const totalRendido = docsTemp.reduce((acc, d) => acc + d.monto, 0);
+  const tieneSinRespaldo = docsTemp.some(d => d.sinRespaldo);
+  const nuevoEstado = !target
+    ? "PENDIENTE"
+    : (tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)");
+  const resumenDocs = docsTemp.map(d => ⁠ ${d.tipo} ${d.folio} - ${d.comercio} ($${d.monto}) ⁠).join(" | ");
 
-        const payload = {
-          numeroRendicion: target.numeroRendicion,
-          tipoSolicitud: target.tipoSolicitud,
-          trabajador: target.trabajador,
-          rut: target.rut,
-          unidad: target.unidad,
-          destino: target.destino,
-          motivo: target.motivo,
-          monto: totalRendido,
-          estado: nuevoEstado,
-          fechaLimite: target.fechaLimite,
-          detalleDocumentos: resumenDocs,
-          archivos: docsTemp.filter(d => d.archivo).map(d => ({
-            folio: d.folio.replace(/[^a-zA-Z0-9_-]/g, "_"),
-            tipo: d.tipo,
-            mimeType: d.archivo.mimeType,
-            base64: d.archivo.base64
-          }))
-        };
+  const payload = {
+    numeroRendicion: target?.numeroRendicion || "PENDIENTE",
+    tipoSolicitud: target?.tipoSolicitud || tipoSolicitud || "PENDIENTE",
+    trabajador: target?.trabajador || trabajadorLogueado?.nombre || "",
+    rut: target?.rut || trabajadorLogueado?.rut || "",
+    unidad: target?.unidad || trabajadorLogueado?.unidad || "",
+    destino: target?.destino || destinoObra || "",
+    motivo: target?.motivo || motivoSolicitud || "",
+    monto: totalRendido,
+    estado: nuevoEstado,
+    fechaLimite: target?.fechaLimite || "",
+    detalleDocumentos: resumenDocs,
+    archivos: docsTemp.filter(d => d.archivo).map(d => ({
+      folio: d.folio.replace(/[^a-zA-Z0-9_-]/g, "_"),
+      tipo: d.tipo,
+      mimeType: d.archivo.mimeType,
+      base64: d.archivo.base64
+    }))
+  };
 
         try {
           const code = await enviarAGoogleSheets(payload);
