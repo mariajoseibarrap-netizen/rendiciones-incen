@@ -1,110 +1,50 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" translate="no">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#E31E24" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Rendiciones INCEN" />
-  <link rel="manifest" href="./manifest.json" />
-  <title>Rendiciones INCEN | Portal Corporativo</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="google" content="notranslate" />
+  <title>Rendiciones INCEN</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <style>
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background-color: #F4F5F7; }
-    .incen-red { background-color: #E31E24; }
-    .incen-red-text { color: #E31E24; }
-    .incen-black { background-color: #111111; }
-  </style>
 </head>
-<body>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
   <div id="root"></div>
 
   <script type="text/babel">
-    const { useState, useEffect, useMemo } = React;
-
-    // URL DE GOOGLE APPS SCRIPT CORPORATIVA DE INCEN YA CONFIGURADA
-    const DEFAULT_WEBHOOK_URL = "https://script.google.com/a/macros/incen.cl/s/AKfycbxtdZna2rRbliVV3GBOa7Zpj08SZ68-qyi2ueTXDfPuOZbp-tryqK1emhkqdM4SlNLCnQ/exec";
-    const ADMIN_PIN = "1223";
-
-    const LogoIncen = ({ compact = false }) => (
-      <div className="flex items-center gap-2.5 select-none">
-        <div className="w-10 h-10 rounded-xl bg-[#111111] border-2 border-[#E31E24] flex flex-col items-center justify-center shadow-sm">
-          <span className="text-white font-black text-[11px] tracking-tighter leading-none">INCEN</span>
-          <span className="w-6 h-1 bg-[#E31E24] rounded-full mt-1"></span>
-        </div>
-        {!compact && (
-          <div>
-            <div className="font-black tracking-tight text-base leading-none">
-              <span className="text-[#111111]">RENDICIONES </span>
-              <span className="text-[#E31E24]">INCEN</span>
-            </div>
-            <div className="text-[10px] font-semibold text-gray-500 tracking-wider uppercase mt-0.5">
-              Control Financiero &amp; Terreno
-            </div>
-          </div>
-        )}
-      </div>
-    );
-
-    const INITIAL_WORKERS = [
-      { id: "w1", nombre: "Juan Pérez", rut: "16.432.890-1", pin: "1234", unidad: "Inspección Obra", email: "jperez@incen.cl", foto: "" },
-      { id: "w2", nombre: "Camila Soto", rut: "18.210.445-K", pin: "4321", unidad: "Ingeniería & Proyectos", email: "csoto@incen.cl", foto: "" }
-    ];
-
-    function sumarDiasHabiles(fechaStr, dias) {
-      const fecha = new Date(fechaStr + "T12:00:00");
-      let sumados = 0;
-      while (sumados < dias) {
-        fecha.setDate(fecha.getDate() + 1);
-        const diaSemana = fecha.getDay();
-        if (diaSemana !== 0 && diaSemana !== 6) sumados++;
-      }
-      return fecha.toISOString().split("T")[0];
-    }
-
-    function calcularEstadoPlazo(fechaLimite) {
-      if (!fechaLimite || fechaLimite === "N/A") return { texto: "Solo Control Interno", color: "bg-gray-100 text-gray-700" };
-      const hoy = new Date();
-      hoy.setHours(0, 0, 0, 0);
-      const limite = new Date(fechaLimite + "T00:00:00");
-      const diffDias = Math.ceil((limite - hoy) / (1000 * 60 * 60 * 24));
-      if (diffDias < 0) return { texto: `Vencido (${Math.abs(diffDias)}d)`, color: "bg-red-100 text-red-800 border border-red-300" };
-      if (diffDias <= 1) return { texto: `Vence hoy/mañana (${fechaLimite})`, color: "bg-amber-100 text-amber-800 border border-amber-300" };
-      return { texto: `En plazo (${fechaLimite})`, color: "bg-emerald-100 text-emerald-800 border border-emerald-300" };
-    }
+    const { useState, useEffect } = React;
 
     function App() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const isWorkerForced = urlParams.get("portal") === "colaborador";
+      const [trabajadorLogueado, setTrabajadorLogueado] = useState({
+        nombre: "Usuario INCEN",
+        rut: "",
+        unidad: "Operaciones"
+      });
+      const [webhookUrl, setWebhookUrl] = useState(
+        localStorage.getItem("incen_webhook") || ""
+      );
+      const [solicitudes, setSolicitudes] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem("incen_solicitudes") || "[]");
+        } catch {
+          return [];
+        }
+      });
+      const [colaSinConexion, setColaSinConexion] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem("incen_offline_queue") || "[]");
+        } catch {
+          return [];
+        }
+      });
 
-      const [vista, setVista] = useState(isWorkerForced ? "movil" : "admin");
-      const [adminUnlocked, setAdminUnlocked] = useState(false);
-      const [adminPinInput, setAdminPinInput] = useState("");
-      const [tabAdmin, setTabAdmin] = useState("planilla");
-
-      const [webhookUrl, setWebhookUrl] = useState(() => localStorage.getItem("incen_webhook") || DEFAULT_WEBHOOK_URL);
-      const [workers, setWorkers] = useState(() => JSON.parse(localStorage.getItem("incen_workers") || "null") || INITIAL_WORKERS);
-      const [solicitudes, setSolicitudes] = useState(() => JSON.parse(localStorage.getItem("incen_solicitudes") || "[]"));
-      const [offlineQueue, setOfflineQueue] = useState(() => JSON.parse(localStorage.getItem("incen_offline_queue") || "[]"));
-      const [isOnline, setIsOnline] = useState(navigator.onLine);
-      const [syncStatus, setSyncStatus] = useState("");
-
-      const [rutLogin, setRutLogin] = useState("");
-      const [pinLogin, setPinLogin] = useState("");
-      const [loggedWorker, setLoggedWorker] = useState(null);
-      const [movilTab, setMovilTab] = useState("solicitar");
-      const [alertaFallaEnvio, setAlertaFallaEnvio] = useState(null);
-
-      const [tipoSolicitud, setTipoSolicitud] = useState("Colación (Monto Fijo)");
-      const [montoSolicitado, setMontoSolicitado] = useState("6500");
+      const [rendicionSeleccionadaId, setRendicionSeleccionadaId] = useState("");
+      const [tipoSolicitud, setTipoSolicitud] = useState("Rendición de Gastos");
       const [destinoObra, setDestinoObra] = useState("");
       const [motivoSolicitud, setMotivoSolicitud] = useState("");
 
-      const [rendicionSeleccionadaId, setRendicionSeleccionadaId] = useState("");
       const [docsTemp, setDocsTemp] = useState([]);
       const [docTipo, setDocTipo] = useState("Boleta");
       const [docFolio, setDocFolio] = useState("");
@@ -114,34 +54,82 @@
       const [docMonto, setDocMonto] = useState("");
       const [docArchivo, setDocArchivo] = useState(null);
 
-      const [modalAsignar, setModalAsignar] = useState(null);
-      const [numRendicionInput, setNumRendicionInput] = useState("");
-
-      const [newWName, setNewWName] = useState("");
-      const [newWRut, setNewWRut] = useState("");
-      const [newWPin, setNewWPin] = useState("");
-      const [newWUnidad, setNewWUnidad] = useState("Inspección Obra");
-      const [newWEmail, setNewWEmail] = useState("");
-
-      useEffect(() => { localStorage.setItem("incen_workers", JSON.stringify(workers)); }, [workers]);
-      useEffect(() => { localStorage.setItem("incen_solicitudes", JSON.stringify(solicitudes)); }, [solicitudes]);
-      useEffect(() => { localStorage.setItem("incen_offline_queue", JSON.stringify(offlineQueue)); }, [offlineQueue]);
-      useEffect(() => { localStorage.setItem("incen_webhook", webhookUrl); }, [webhookUrl]);
+      useEffect(() => {
+        localStorage.setItem("incen_solicitudes", JSON.stringify(solicitudes));
+      }, [solicitudes]);
 
       useEffect(() => {
-        const goOnline = () => { setIsOnline(true); sincronizarColaOffline(); };
-        const goOffline = () => setIsOnline(false);
-        window.addEventListener("online", goOnline);
-        window.addEventListener("offline", goOffline);
-        return () => { window.removeEventListener("online", goOnline); window.removeEventListener("offline", goOffline); };
-      }, [offlineQueue, webhookUrl]);
+        localStorage.setItem("incen_offline_queue", JSON.stringify(colaSinConexion));
+      }, [colaSinConexion]);
+
+      useEffect(() => {
+        localStorage.setItem("incen_webhook", webhookUrl);
+      }, [webhookUrl]);
+
+      function manejarArchivo(e) {
+        const file = e.target.files && e.target.files[0];
+        if (!file) {
+          setDocArchivo(null);
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const base64Full = String(reader.result || "");
+          const base64Data = base64Full.includes(",")
+            ? base64Full.split(",")[1]
+            : base64Full;
+          setDocArchivo({
+            name: file.name,
+            mimeType: file.type || "application/octet-stream",
+            base64: base64Data
+          });
+        };
+        reader.readAsDataURL(file);
+      }
+
+      function agregarDocumento(e) {
+        e.preventDefault();
+        const montoNum = Number(docMonto);
+        if (!montoNum || montoNum <= 0) {
+          return alert("Ingresa un monto válido mayor a 0.");
+        }
+
+        const folioFinal = docSinRespaldo
+          ? "SIN RESPALDO"
+          : (docSinNumero ? "S/N (Con respaldo)" : (docFolio.trim() || "S/N"));
+
+        const nuevoDoc = {
+          id: "DOC-" + Date.now(),
+          tipo: docTipo,
+          folio: folioFinal,
+          sinNumero: docSinNumero,
+          sinRespaldo: docSinRespaldo,
+          comercio: docComercio.trim(),
+          monto: montoNum,
+          archivo: docArchivo
+        };
+
+        setDocsTemp(prev => [...prev, nuevoDoc]);
+        setDocFolio("");
+        setDocSinNumero(false);
+        setDocSinRespaldo(false);
+        setDocComercio("");
+        setDocMonto("");
+        setDocArchivo(null);
+      }
 
       async function enviarAGoogleSheets(payload) {
-        if (!navigator.onLine) throw new Error("Sin conexión a internet");
+        if (!navigator.onLine) {
+          throw new Error("Sin conexión a internet");
+        }
+        if (!webhookUrl.trim()) {
+          return "LOCAL-" + Math.floor(100000 + Math.random() * 900000);
+        }
+
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         try {
-          await fetch(webhookUrl, {
+          await fetch(webhookUrl.trim(), {
             method: "POST",
             mode: "no-cors",
             headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -156,766 +144,327 @@
         }
       }
 
-      async function sincronizarColaOffline() {
-        if (offlineQueue.length === 0 || !navigator.onLine) return;
-        setSyncStatus("Sincronizando envíos pendientes...");
-        const restantes = [];
-        for (const item of offlineQueue) {
-          try {
-            const receiptCode = await enviarAGoogleSheets(item.payload);
-            setSolicitudes(prev => prev.map(s => s.id === item.solicitudId ? { ...s, codigoRecepcion: receiptCode, syncPendiente: false } : s));
-          } catch (e) {
-            restantes.push(item);
-          }
+      async function enviarRendicionFinal() {
+        if (docsTemp.length === 0) {
+          return alert("Agrega al menos un documento o gasto antes de enviar.");
         }
-        setOfflineQueue(restantes);
-        setSyncStatus(restantes.length === 0 ? "Sincronización completada con Google Sheets." : "Aún hay envíos pendientes.");
-        setTimeout(() => setSyncStatus(""), 4000);
-      }
 
-      function handleWorkerLogin(e) {
-        e.preventDefault();
-        const cleanRut = rutLogin.replace(/\./g, "").trim().toUpperCase();
-        const found = workers.find(w => w.rut.replace(/\./g, "").trim().toUpperCase() === cleanRut && w.pin === pinLogin.trim());
-        if (!found) return alert("RUT o PIN incorrecto. Solicita tu alta a Finanzas INCEN.");
-        setLoggedWorker(found);
-        setAlertaFallaEnvio(null);
-      }
+        const target = solicitudes.find(s => String(s.id) === String(rendicionSeleccionadaId));
+        const totalRendido = docsTemp.reduce((acc, d) => acc + Number(d.monto || 0), 0);
+        const tieneSinRespaldo = docsTemp.some(d => d.sinRespaldo);
+        const nuevoEstado = !target
+          ? "PENDIENTE"
+          : (tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)");
 
-      async function crearSolicitudTrabajador(e) {
-        e.preventDefault();
-        if (!destinoObra || !montoSolicitado) return alert("Completa obra/destino y monto.");
-        const nueva = {
-          id: "SOL-" + Date.now(),
-          fecha: new Date().toISOString().split("T")[0],
-          trabajadorId: loggedWorker.id,
-          trabajador: loggedWorker.nombre,
-          rut: loggedWorker.rut,
-          unidad: loggedWorker.unidad,
-          email: loggedWorker.email,
-          tipoSolicitud,
-          monto: Number(montoSolicitado),
-          destino: destinoObra,
-          motivo: motivoSolicitud,
-          numeroRendicion: "PENDIENTE",
-          estado: "Solicitado (Por Transferir)",
-          fechaLimite: "N/A",
-          documentos: [],
-          codigoRecepcion: null,
-          syncPendiente: true
-        };
+        const resumenDocs = docsTemp.map(function(d) {
+          return (d.tipo || "") + " " + (d.folio || "") + " - " + (d.comercio || "");
+        });
+
+        const numeroRendicionFinal = target?.numeroRendicion || "PENDIENTE";
 
         const payload = {
-          numeroRendicion: "PENDIENTE",
-          tipoSolicitud: nueva.tipoSolicitud,
-          trabajador: nueva.trabajador,
-          rut: nueva.rut,
-          unidad: nueva.unidad,
-          destino: nueva.destino,
-          motivo: nueva.motivo,
-          monto: nueva.monto,
-          estado: nueva.estado,
-          fechaLimite: "N/A",
-          detalleDocumentos: "Solicitud inicial enviada por trabajador"
+          numeroRendicion: numeroRendicionFinal,
+          tipoSolicitud: target?.tipoSolicitud || tipoSolicitud || "PENDIENTE",
+          trabajador: target?.trabajador || trabajadorLogueado?.nombre || "",
+          rut: target?.rut || trabajadorLogueado?.rut || "",
+          unidad: target?.unidad || trabajadorLogueado?.unidad || "",
+          destino: target?.destino || destinoObra || "",
+          motivo: target?.motivo || motivoSolicitud || "",
+          monto: totalRendido,
+          estado: nuevoEstado,
+          fechaLimite: target?.fechaLimite || "",
+          detalleDocumentos: resumenDocs,
+          archivos: docsTemp.filter(d => d.archivo).map(d => ({
+            folio: String(d.folio || "").replace(/[^a-zA-Z0-9_-]/g, "_"),
+            tipo: d.tipo,
+            mimeType: d.archivo.mimeType,
+            base64: d.archivo.base64
+          }))
         };
 
         try {
           const code = await enviarAGoogleSheets(payload);
-          nueva.codigoRecepcion = code;
-          nueva.syncPendiente = false;
-          setSolicitudes(prev => [nueva, ...prev]);
-          setAlertaFallaEnvio(null);
-          alert(`✅ Solicitud enviada a Finanzas INCEN.\nCódigo de recepción: ${code}`);
+          if (target) {
+            setSolicitudes(prev => prev.map(s => String(s.id) === String(target.id) ? {
+              ...s,
+              codigoRecepcion: code,
+              syncPendiente: false,
+              documentos: [...(s.documentos || []), ...docsTemp],
+              estado: nuevoEstado
+            } : s));
+          } else {
+            setSolicitudes(prev => [{
+              id: "REND-" + Date.now(),
+              numeroRendicion: numeroRendicionFinal,
+              tipoSolicitud: payload.tipoSolicitud,
+              trabajador: payload.trabajador,
+              rut: payload.rut,
+              unidad: payload.unidad,
+              destino: payload.destino,
+              motivo: payload.motivo,
+              monto: totalRendido,
+              estado: nuevoEstado,
+              codigoRecepcion: code,
+              syncPendiente: false,
+              documentos: [...docsTemp]
+            }, ...prev]);
+          }
+
+          setDocsTemp([]);
+          setDestinoObra("");
+          setMotivoSolicitud("");
+          alert("Rendición enviada en estado " + nuevoEstado + ". Código: " + code);
         } catch (err) {
-          setSolicitudes(prev => [nueva, ...prev]);
-          setOfflineQueue(prev => [...prev, { solicitudId: nueva.id, payload }]);
-          setAlertaFallaEnvio({
-            titulo: "Sin conexión o falla de red al enviar solicitud",
-            detalle: `Solicitud de ${loggedWorker.nombre} por $${nueva.monto.toLocaleString("es-CL")} (${nueva.destino})`,
-            numeroRendicion: "PENDIENTE"
-          });
+          if (target) {
+            setSolicitudes(prev => prev.map(s => String(s.id) === String(target.id) ? {
+              ...s,
+              syncPendiente: true,
+              documentos: [...(s.documentos || []), ...docsTemp],
+              estado: nuevoEstado
+            } : s));
+          } else {
+            setSolicitudes(prev => [{
+              id: "REND-" + Date.now(),
+              numeroRendicion: numeroRendicionFinal,
+              tipoSolicitud: payload.tipoSolicitud,
+              trabajador: payload.trabajador,
+              rut: payload.rut,
+              unidad: payload.unidad,
+              destino: payload.destino,
+              motivo: payload.motivo,
+              monto: totalRendido,
+              estado: nuevoEstado,
+              syncPendiente: true,
+              documentos: [...docsTemp]
+            }, ...prev]);
+          }
+
+          setColaSinConexion(prev => [...prev, { idSolicitud: target?.id || Date.now(), payload }]);
+          setDocsTemp([]);
+          alert("Sin conexión o error al enviar. Guardado en cola local.");
         }
-        setDestinoObra("");
-        setMotivoSolicitud("");
-        setMovilTab("historial");
-      }
-
-      function handleArchivoSeleccionado(e) {
-        const file = e.target.files[0];
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          setDocArchivo({
-            nombre: file.name,
-            mimeType: file.type || "application/octet-stream",
-            base64: reader.result
-          });
-        };
-        reader.readAsDataURL(file);
-      }
-
-      function agregarDocumentoALista(e) {
-        e.preventDefault();
-        if (!docComercio || !docMonto) return alert("Ingresa comercio/detalle y monto.");
-        if (!docSinRespaldo && !docSinNumero && !docFolio) return alert("Ingresa el N° de Boleta/Factura o marca la casilla de excepción.");
-        if (!docSinRespaldo && !docArchivo) return alert("Adjunta la foto o PDF del comprobante, o marca 'Sin Documento Físico (Validar Finanzas)'.");
-
-        const nuevoDoc = {
-          id: "DOC-" + Date.now(),
-          tipo: docTipo,
-          folio: docSinRespaldo ? "SIN RESPALDO" : (docSinNumero ? "S/N (Con respaldo)" : docFolio),
-          sinNumero: docSinNumero,
-          sinRespaldo: docSinRespaldo,
-          comercio: docComercio,
-          monto: Number(docMonto),
-          archivo: docArchivo
-        };
-        setDocsTemp(prev => [...prev, nuevoDoc]);
-        setDocFolio("");
-        setDocSinNumero(false);
-        setDocSinRespaldo(false);
-        setDocComercio("");
-        setDocMonto("");
-        setDocArchivo(null);
-      }
-
- async function enviarRendicionFinal() {
-  if (docsTemp.length === 0) return alert("Agrega al menos un documento o gasto antes de enviar.");
-
-  const target = solicitudes.find(s => s.id === rendicionSeleccionadaId);
-  const totalRendido = docsTemp.reduce((acc, d) => acc + d.monto, 0);
-  const tieneSinRespaldo = docsTemp.some(d => d.sinRespaldo);
-  const nuevoEstado = !target
-    ? "PENDIENTE"
-    : (tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)");
-   const resumenDocs = docsTemp.map(function(d) { return d.tipo + " " + d.folio + " - " + d.comercio + " ($" + d.monto + ")"; }).join(" | ");
-  const payload = {
-    numeroRendicion: target?.numeroRendicion || "PENDIENTE",
-    tipoSolicitud: target?.tipoSolicitud || tipoSolicitud || "PENDIENTE",
-    trabajador: target?.trabajador || trabajadorLogueado?.nombre || "",
-    rut: target?.rut || trabajadorLogueado?.rut || "",
-    unidad: target?.unidad || trabajadorLogueado?.unidad || "",
-    destino: target?.destino || destinoObra || "",
-    motivo: target?.motivo || motivoSolicitud || "",
-    monto: totalRendido,
-    estado: nuevoEstado,
-    fechaLimite: target?.fechaLimite || "",
-    detalleDocumentos: resumenDocs,
-    archivos: docsTemp.filter(d => d.archivo).map(d => ({
-      folio: d.folio.replace(/[^a-zA-Z0-9_-]/g, "_"),
-      tipo: d.tipo,
-      mimeType: d.archivo.mimeType,
-      base64: d.archivo.base64
-    }))
-  };
-
-  // Si aquí abajo en tu archivo hay más líneas (por ejemplo el fetch / envío a tu API o limpieza de estado),
-  // déjalas tal como están justo después de ⁠ const payload = { ... }; ⁠.
- }
-        try {
-          const code = await enviarAGoogleSheets(payload);
-          setSolicitudes(prev => prev.map(s => s.id === target.id ? {
-            ...s,
-            documentos: [...s.documentos, ...docsTemp],
-            estado: nuevoEstado,
-            codigoRecepcion: code,
-            syncPendiente: false
-          } : s));
-          setAlertaFallaEnvio(null);
-          alert(`✅ Rendición ${target.numeroRendicion} recibida por Finanzas INCEN.\nCódigo de recepción: ${code}`);
-        } catch (err) {
-          setSolicitudes(prev => prev.map(s => s.id === target.id ? {
-            ...s,
-            documentos: [...s.documentos, ...docsTemp],
-            estado: "NO RECIBIDO · ENVIAR POR MAIL",
-            codigoRecepcion: null,
-            syncPendiente: true
-          } : s));
-          setOfflineQueue(prev => [...prev, { solicitudId: target.id, payload }]);
-          setAlertaFallaEnvio({
-            titulo: "⚠️ ATENCIÓN: Tus archivos NO fueron recibidos por el servidor de Finanzas",
-            detalle: `Rendición ${target.numeroRendicion} (${target.trabajador}) · Total $${totalRendido.toLocaleString("es-CL")} · ${resumenDocs}`,
-            numeroRendicion: target.numeroRendicion
-          });
-        }
-        setDocsTemp([]);
-        setRendicionSeleccionadaId("");
-        setMovilTab("historial");
-      }
-
-      async function confirmarAsignacionNumero(e) {
-        e.preventDefault();
-        if (!numRendicionInput.trim()) return alert("Ingresa el N° de Rendición.");
-        const esColacion = modalAsignar.tipoSolicitud.includes("Colación");
-        const hoy = new Date().toISOString().split("T")[0];
-        const fechaLimite = esColacion ? "N/A" : sumarDiasHabiles(hoy, 3);
-        const estadoNuevo = esColacion ? "Cerrado (Solo Control Interno)" : "Transferido · Pendiente Rendir";
-        const numFinal = numRendicionInput.trim().toUpperCase();
-
-        setSolicitudes(prev => prev.map(s => s.id === modalAsignar.id ? {
-          ...s,
-          numeroRendicion: numFinal,
-          estado: estadoNuevo,
-          fechaLimite
-        } : s));
-
-        try {
-          await enviarAGoogleSheets({
-            numeroRendicion: numFinal,
-            tipoSolicitud: modalAsignar.tipoSolicitud,
-            trabajador: modalAsignar.trabajador,
-            rut: modalAsignar.rut,
-            unidad: modalAsignar.unidad,
-            destino: modalAsignar.destino,
-            motivo: modalAsignar.motivo,
-            monto: modalAsignar.monto,
-            estado: estadoNuevo,
-            fechaLimite,
-            detalleDocumentos: esColacion ? "Monto fijo no rendible" : "Asignado - Esperando boletas del trabajador"
-          });
-        } catch (err) {}
-
-        setModalAsignar(null);
-        setNumRendicionInput("");
-      }
-
-      function agregarTrabajador(e) {
-        e.preventDefault();
-        if (!newWName || !newWRut || !newWPin) return alert("Completa nombre, RUT y PIN de 4 dígitos.");
-        setWorkers(prev => [...prev, {
-          id: "W-" + Date.now(),
-          nombre: newWName,
-          rut: newWRut,
-          pin: newWPin,
-          unidad: newWUnidad,
-          email: newWEmail || "colaborador@incen.cl",
-          foto: ""
-        }]);
-        setNewWName(""); setNewWRut(""); setNewWPin(""); setNewWEmail("");
-      }
-
-      const carpetasRendiciones = useMemo(() => {
-        return solicitudes.filter(s => s.numeroRendicion !== "PENDIENTE" && s.documentos && s.documentos.length > 0);
-      }, [solicitudes]);
-
-      if (vista === "movil") {
-        const misSolicitudes = loggedWorker ? solicitudes.filter(s => s.trabajadorId === loggedWorker.id) : [];
-        const pendientesRendir = misSolicitudes.filter(s => s.numeroRendicion !== "PENDIENTE" && !s.tipoSolicitud.includes("Colación") && !s.estado.includes("Aprobado"));
-
-        return (
-          <div className="min-h-screen bg-[#F4F5F7] pb-12">
-            <header className="bg-[#111111] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-30 shadow-md">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-lg bg-[#E31E24] flex items-center justify-center font-black text-xs">INCEN</div>
-                <div>
-                  <div className="font-bold text-sm leading-tight">Portal Rendiciones</div>
-                  <div className="text-[11px] flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-emerald-400" : "bg-amber-400"}`}></span>
-                    <span className="text-gray-300">{isOnline ? "En línea · Sincronizado" : "Sin señal · Modo Offline"}</span>
-                  </div>
-                </div>
-              </div>
-              {!isWorkerForced && (
-                <button onClick={() => setVista("admin")} className="text-xs bg-white/10 hover:bg-white/20 px-3 py-1.5 rounded-lg font-semibold">
-                  Panel Finanzas →
-                </button>
-              )}
-            </header>
-
-            <main className="max-w-lg mx-auto p-4">
-              {!loggedWorker ? (
-                <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 mt-6">
-                  <div className="flex justify-center mb-4"><LogoIncen /></div>
-                  <h2 className="text-lg font-extrabold text-center text-[#111111]">Ingreso Colaboradores</h2>
-                  <p className="text-xs text-gray-500 text-center mt-1 mb-5">Ingresa tu RUT y PIN de 4 dígitos asignado por Finanzas</p>
-                  <form onSubmit={handleWorkerLogin} className="space-y-4">
-                    <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">RUT Colaborador</label>
-                      <input type="text" placeholder="Ej: 16.432.890-1" value={rutLogin} onChange={e => setRutLogin(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:border-[#E31E24]" required />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-bold text-gray-700 mb-1">PIN Personal (4 dígitos)</label>
-                      <input type="password" maxLength={4} placeholder="••••" value={pinLogin} onChange={e => setPinLogin(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3.5 py-2.5 text-sm tracking-widest focus:outline-none focus:border-[#E31E24]" required />
-                    </div>
-                    <button type="submit" className="w-full bg-[#E31E24] hover:bg-red-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm transition">
-                      Ingresar al Portal INCEN
-                    </button>
-                  </form>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  <div className="bg-white rounded-2xl p-4 border border-gray-200 flex items-center justify-between shadow-sm">
-                    <div className="flex items-center gap-3">
-                      <div className="w-11 h-11 rounded-full bg-[#111111] text-white font-black flex items-center justify-center text-sm border-2 border-[#E31E24]">
-                        {loggedWorker.nombre.split(" ").map(n => n[0]).join("").slice(0,2)}
-                      </div>
-                      <div>
-                        <div className="font-extrabold text-sm text-[#111111]">{loggedWorker.nombre}</div>
-                        <div className="text-xs text-gray-500">{loggedWorker.unidad} · {loggedWorker.rut}</div>
-                      </div>
-                    </div>
-                    <button onClick={() => setLoggedWorker(null)} className="text-xs text-gray-500 hover:text-red-600 font-semibold">Salir</button>
-                  </div>
-
-                  {alertaFallaEnvio && (
-                    <div className="bg-red-50 border-2 border-[#E31E24] rounded-2xl p-4 shadow-sm">
-                      <div className="font-black text-xs text-[#E31E24] uppercase tracking-wide">{alertaFallaEnvio.titulo}</div>
-                      <p className="text-xs text-gray-800 mt-1">{alertaFallaEnvio.detalle}</p>
-                      <p className="text-[11px] text-gray-600 mt-2">
-                        Mientras no tengas un <strong>Código de Recepción INCEN</strong>, debes enviar tus respaldos directamente por correo a Finanzas:
-                      </p>
-                      <a
-                        href={`mailto:finanzas@incen.cl?subject=${encodeURIComponent("CONTINGENCIA RENDICIÓN " + alertaFallaEnvio.numeroRendicion + " - " + loggedWorker.nombre)}&body=${encodeURIComponent("Estimados Finanzas INCEN,\n\nAdjunto respaldos de mi rendición ya que la subida presentó falla de red:\n\n" + alertaFallaEnvio.detalle + "\n\nSaludos,\n" + loggedWorker.nombre)}`}
-                        className="mt-3 w-full inline-flex items-center justify-center bg-[#E31E24] text-white font-bold text-xs py-2.5 px-4 rounded-xl"
-                      >
-                        ✉️ Enviar Respaldo Directo a finanzas@incen.cl
-                      </a>
-                    </div>
-                  )}
-
-                  {pendientesRendir.length > 0 && (
-                    <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5">
-                      <div className="text-xs font-extrabold text-amber-900">📌 Tienes {pendientesRendir.length} N° de Rendición asignado(s) para subir boletas:</div>
-                      <div className="mt-2 space-y-1.5">
-                        {pendientesRendir.map(p => (
-                          <div key={p.id} className="bg-white rounded-xl p-2.5 border border-amber-200 flex items-center justify-between text-xs">
-                            <div>
-                              <span className="font-black text-[#E31E24]">{p.numeroRendicion}</span> · <span className="font-semibold">{p.destino}</span>
-                              <div className="text-[11px] text-gray-500">Monto transferido: ${p.monto.toLocaleString("es-CL")} · Plazo: {p.fechaLimite}</div>
-                            </div>
-                            <button
-                              onClick={() => { setRendicionSeleccionadaId(p.id); setMovilTab("rendir"); }}
-                              className="bg-[#111111] text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]"
-                            >
-                              Rendir →
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="grid grid-cols-3 gap-1.5 bg-gray-200/80 p-1 rounded-xl">
-                    <button onClick={() => setMovilTab("solicitar")} className={`py-2 text-xs font-bold rounded-lg transition ${movilTab === "solicitar" ? "bg-white text-[#111111] shadow-sm" : "text-gray-600"}`}>
-                      1. Pedir Dinero
-                    </button>
-                    <button onClick={() => setMovilTab("rendir")} className={`py-2 text-xs font-bold rounded-lg transition ${movilTab === "rendir" ? "bg-white text-[#E31E24] shadow-sm" : "text-gray-600"}`}>
-                      2. Subir Boletas
-                    </button>
-                    <button onClick={() => setMovilTab("historial")} className={`py-2 text-xs font-bold rounded-lg transition ${movilTab === "historial" ? "bg-white text-[#111111] shadow-sm" : "text-gray-600"}`}>
-                      Mis Envíos ({misSolicitudes.length})
-                    </button>
-                  </div>
-
-                  {movilTab === "solicitar" && (
-                    <form onSubmit={crearSolicitudTrabajador} className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-3.5">
-                      <h3 className="font-extrabold text-sm text-[#111111]">Nueva Solicitud de Fondos</h3>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">Tipo de Solicitud</label>
-                        <select
-                          value={tipoSolicitud}
-                          onChange={e => {
-                            setTipoSolicitud(e.target.value);
-                            setMontoSolicitado(e.target.value.includes("Colación") ? "6500" : "");
-                          }}
-                          className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-semibold"
-                        >
-                          <option value="Colación (Monto Fijo)">Colación (Monto Fijo · No rendible)</option>
-                          <option value="Caja Chica / Otros (Rendible)">Caja Chica / Otros (Rendible en 3 días hábiles)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">Monto Solicitado ($ CLP)</label>
-                        <input type="number" value={montoSolicitado} onChange={e => setMontoSolicitado(e.target.value)} placeholder="Ej: 25000" className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-bold" required />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">Obra / Cliente / Destino</label>
-                        <input type="text" value={destinoObra} onChange={e => setDestinoObra(e.target.value)} placeholder="Ej: Inspección Planta Maipú" className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm" required />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">Motivo / Detalle</label>
-                        <input type="text" value={motivoSolicitud} onChange={e => setMotivoSolicitud(e.target.value)} placeholder="Ej: Peajes, estacionamiento y materiales menores" className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm" />
-                      </div>
-                      <button type="submit" className="w-full bg-[#E31E24] hover:bg-red-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm">
-                        Enviar Solicitud a Finanzas
-                      </button>
-                    </form>
-                  )}
-
-                  {movilTab === "rendir" && (
-                    <div className="bg-white rounded-2xl p-4 border border-gray-200 shadow-sm space-y-4">
-                      <h3 className="font-extrabold text-sm text-[#111111]">Subir Boletas o Facturas (Foto o PDF)</h3>
-                      <div>
-                        <label className="block text-xs font-bold text-gray-700 mb-1">Selecciona tu N° de Rendición Asignado</label>
-                        <select value={rendicionSeleccionadaId} onChange={e => setRendicionSeleccionadaId(e.target.value)} className="w-full border border-gray-300 rounded-xl px-3 py-2.5 text-sm font-bold text-[#E31E24]">
-                          <option value="">-- Seleccionar N° Rendición --</option>
-                          {pendientesRendir.map(p => (
-                            <option key={p.id} value={p.id}>{p.numeroRendicion} · {p.destino} (${p.monto.toLocaleString("es-CL")})</option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <form onSubmit={agregarDocumentoALista} className="bg-gray-50 p-3.5 rounded-xl border border-gray-200 space-y-3">
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Documento</label>
-                            <select value={docTipo} onChange={e => setDocTipo(e.target.value)} className="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-xs bg-white">
-                              <option value="Boleta">Boleta</option>
-                              <option value="Factura">Factura</option>
-                              <option value="Comprobante Taxi/App">Comprobante Taxi / App</option>
-                              <option value="Peaje / Estacionamiento">Peaje / Estacionamiento</option>
-                            </select>
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">N° Folio</label>
-                            <input
-                              type="text"
-                              disabled={docSinNumero || docSinRespaldo}
-                              value={docFolio}
-                              onChange={e => setDocFolio(e.target.value)}
-                              placeholder={docSinNumero ? "S/N" : "Ej: 98412"}
-                              className="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-xs bg-white disabled:bg-gray-200"
-                            />
-                          </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                          <label className="flex items-center gap-2 text-xs text-gray-700 cursor-pointer">
-                            <input type="checkbox" checked={docSinNumero} onChange={e => { setDocSinNumero(e.target.checked); if(e.target.checked) setDocSinRespaldo(false); }} />
-                            <span><strong>Sin N° de Boleta</strong> (Ej. Taxi / voucher sin folio, sube foto)</span>
-                          </label>
-                          <label className="flex items-center gap-2 text-xs text-amber-800 cursor-pointer">
-                            <input type="checkbox" checked={docSinRespaldo} onChange={e => { setDocSinRespaldo(e.target.checked); if(e.target.checked) setDocSinNumero(false); }} />
-                            <span><strong>Sin Documento Físico</strong> (Sujeto a validación de Finanzas)</span>
-                          </label>
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-2">
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Comercio / Detalle</label>
-                            <input type="text" value={docComercio} onChange={e => setDocComercio(e.target.value)} placeholder="Ej: Copec / Taxi" className="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-xs bg-white" required />
-                          </div>
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Monto ($)</label>
-                            <input type="number" value={docMonto} onChange={e => setDocMonto(e.target.value)} placeholder="12500" className="w-full border border-gray-300 rounded-lg px-2.5 py-2 text-xs bg-white font-bold" required />
-                          </div>
-                        </div>
-
-                        {!docSinRespaldo && (
-                          <div>
-                            <label className="block text-[11px] font-bold text-gray-700 mb-1">Foto del Comprobante o Factura PDF (PC / Celular)</label>
-                            <input
-                              type="file"
-                              accept="image/*,application/pdf"
-                              onChange={handleArchivoSeleccionado}
-                              className="w-full text-xs text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-[#111111] file:text-white"
-                            />
-                            {docArchivo && <div className="text-[11px] text-emerald-700 font-semibold mt-1">📎 Cargado: {docArchivo.nombre}</div>}
-                          </div>
-                        )}
-
-                        <button type="submit" className="w-full bg-[#111111] text-white font-bold py-2 rounded-lg text-xs">
-                          + Agregar Documento a esta Rendición
-                        </button>
-                      </form>
-
-                      {docsTemp.length > 0 && (
-                        <div className="border-t pt-3 space-y-2">
-                          <div className="text-xs font-extrabold text-gray-800">Resumen de Cuadratura ({docsTemp.length} docs):</div>
-                          {docsTemp.map((d, i) => (
-                            <div key={d.id} className="flex items-center justify-between text-xs bg-gray-50 p-2 rounded-lg border">
-                              <div>
-                                <span className="font-bold">{d.tipo} ({d.folio})</span> · {d.comercio}
-                                {d.sinRespaldo && <span className="ml-1.5 text-[10px] bg-amber-200 text-amber-900 px-1.5 py-0.5 rounded font-bold">Validar Finanzas</span>}
-                              </div>
-                              <div className="font-extrabold">${d.monto.toLocaleString("es-CL")}</div>
-                            </div>
-                          ))}
-                          <div className="flex justify-between font-black text-sm pt-1">
-                            <span>Total Rendido:</span>
-                            <span className="text-[#E31E24]">${docsTemp.reduce((a, b) => a + b.monto, 0).toLocaleString("es-CL")}</span>
-                          </div>
-                          <button onClick={enviarRendicionFinal} className="w-full bg-[#E31E24] hover:bg-red-700 text-white font-bold py-3 rounded-xl text-sm shadow-sm">
-                            Enviar Rendición a Carpeta Finanzas
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {movilTab === "historial" && (
-                    <div className="space-y-2.5">
-                      {misSolicitudes.length === 0 ? (
-                        <div className="bg-white rounded-2xl p-6 text-center text-xs text-gray-500 border">Aún no tienes solicitudes registradas.</div>
-                      ) : misSolicitudes.map(s => (
-                        <div key={s.id} className="bg-white rounded-2xl p-3.5 border border-gray-200 shadow-sm space-y-1.5">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-black text-[#E31E24]">{s.numeroRendicion === "PENDIENTE" ? "Sin N° Asignado aún" : s.numeroRendicion}</span>
-                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-800">{s.estado}</span>
-                          </div>
-                          <div className="text-xs font-bold text-gray-900">{s.tipoSolicitud} · ${s.monto.toLocaleString("es-CL")}</div>
-                          <div className="text-[11px] text-gray-500">{s.destino} ({s.fecha})</div>
-                          {s.codigoRecepcion ? (
-                            <div className="text-[11px] text-emerald-700 font-bold bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-                              ✓ Recibido por Servidor INCEN · Código: {s.codigoRecepcion}
-                            </div>
-                          ) : (
-                            <div className="text-[11px] text-red-700 font-bold bg-red-50 px-2.5 py-1 rounded-lg border border-red-200">
-                              ⚠️ Pendiente de confirmación · Enviar respaldo por correo si no sincroniza
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </main>
-          </div>
-        );
-      }
-
-      if (!adminUnlocked) {
-        return (
-          <div className="min-h-screen bg-[#111111] flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
-              <div className="flex justify-center mb-4"><LogoIncen /></div>
-              <h2 className="text-lg font-extrabold text-center text-[#111111]">Panel Control Finanzas INCEN</h2>
-              <p className="text-xs text-gray-500 text-center mt-1 mb-5">Ingresa la clave de administración de Finanzas</p>
-              <form onSubmit={e => {
-                e.preventDefault();
-                if (adminPinInput === ADMIN_PIN) setAdminUnlocked(true);
-                else alert("Clave incorrecta.");
-              }} className="space-y-3">
-                <input
-                  type="password"
-                  placeholder="Clave Finanzas"
-                  value={adminPinInput}
-                  onChange={e => setAdminPinInput(e.target.value)}
-                  className="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm text-center font-bold tracking-widest"
-                  required
-                />
-                <button type="submit" className="w-full bg-[#E31E24] text-white font-bold py-3 rounded-xl text-sm">
-                  Entrar a Finanzas
-                </button>
-              </form>
-              <div className="mt-4 pt-4 border-t text-center">
-                <button onClick={() => setVista("movil")} className="text-xs font-bold text-gray-600 hover:text-[#E31E24]">
-                  Ir al Portal Móvil / PC de Trabajadores →
-                </button>
-              </div>
-            </div>
-          </div>
-        );
       }
 
       return (
-        <div className="min-h-screen bg-[#F4F5F7]">
-          <header className="bg-white border-b border-gray-200 px-6 py-3.5 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-30">
-            <LogoIncen />
-            <div className="flex items-center gap-2">
-              <button onClick={() => setTabAdmin("planilla")} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${tabAdmin === "planilla" ? "bg-[#111111] text-white" : "text-gray-600 hover:bg-gray-100"}`}>
-                Planilla Control ({solicitudes.length})
-              </button>
-              <button onClick={() => setTabAdmin("archivador")} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${tabAdmin === "archivador" ? "bg-[#111111] text-white" : "text-gray-600 hover:bg-gray-100"}`}>
-                Archivador Carpetas ({carpetasRendiciones.length})
-              </button>
-              <button onClick={() => setTabAdmin("trabajadores")} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${tabAdmin === "trabajadores" ? "bg-[#111111] text-white" : "text-gray-600 hover:bg-gray-100"}`}>
-                Trabajadores ({workers.length})
-              </button>
-              <button onClick={() => setTabAdmin("config")} className={`px-3.5 py-2 rounded-xl text-xs font-bold ${tabAdmin === "config" ? "bg-[#111111] text-white" : "text-gray-600 hover:bg-gray-100"}`}>
-                Google Sheets &amp; Enlace
-              </button>
-              <button onClick={() => setVista("movil")} className="bg-[#E31E24] hover:bg-red-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold shadow-sm">
-                Vista Trabajador →
-              </button>
+        <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-6">
+          <header className="bg-white rounded-xl shadow p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-xl font-bold text-slate-800">Portal de Rendiciones INCEN</h1>
+              <p className="text-sm text-slate-500">
+                Trabajador: <span className="font-medium text-slate-700">{trabajadorLogueado.nombre}</span>
+                {trabajadorLogueado.rut ? " (" + trabajadorLogueado.rut + ")" : ""}
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+              <input
+                type="text"
+                placeholder="Nombre trabajador"
+                value={trabajadorLogueado.nombre}
+                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, nombre: e.target.value })}
+                className="border rounded-lg px-2.5 py-1.5"
+              />
+              <input
+                type="text"
+                placeholder="RUT"
+                value={trabajadorLogueado.rut}
+                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, rut: e.target.value })}
+                className="border rounded-lg px-2.5 py-1.5"
+              />
+              <input
+                type="text"
+                placeholder="Unidad / Área"
+                value={trabajadorLogueado.unidad}
+                onChange={e => setTrabajadorLogueado({ ...trabajadorLogueado, unidad: e.target.value })}
+                className="border rounded-lg px-2.5 py-1.5"
+              />
             </div>
           </header>
 
-          <main className="max-w-7xl mx-auto p-6">
-            {tabAdmin === "planilla" && (
-              <div className="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                <div className="p-4 border-b border-gray-200 flex items-center justify-between">
-                  <div>
-                    <h2 className="font-extrabold text-base text-[#111111]">Control Central de Solicitudes y Rendiciones</h2>
-                    <p className="text-xs text-gray-500">Asigna el N° de Rendición al transferir: Colación queda como Control Interno; Caja Chica activa plazo de 3 días hábiles.</p>
-                  </div>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-gray-50 border-b text-[11px] font-extrabold text-gray-600 uppercase">
-                        <th className="p-3.5">N° Rendición</th>
-                        <th className="p-3.5">Colaborador</th>
-                        <th className="p-3.5">Clasificación</th>
-                        <th className="p-3.5">Destino / Obra</th>
-                        <th className="p-3.5">Monto</th>
-                        <th className="p-3.5">Plazo 3 Días</th>
-                        <th className="p-3.5">Estado</th>
-                        <th className="p-3.5">Acción Finanzas</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y text-xs">
-                      {solicitudes.length === 0 ? (
-                        <tr><td colSpan="8" className="p-8 text-center text-gray-400">No hay solicitudes aún. Usa "Vista Trabajador" para crear una prueba.</td></tr>
-                      ) : solicitudes.map(s => {
-                        const plazoInfo = calcularEstadoPlazo(s.fechaLimite);
-                        const tieneExcepcion = s.documentos && s.documentos.some(d => d.sinRespaldo);
-                        return (
-                          <tr key={s.id} className="hover:bg-gray-50">
-                            <td className="p-3.5 font-black text-[#E31E24]">{s.numeroRendicion}</td>
-                            <td className="p-3.5">
-                              <div className="font-bold text-gray-900">{s.trabajador}</div>
-                              <div className="text-[11px] text-gray-500">{s.unidad}</div>
-                            </td>
-                            <td className="p-3.5 font-semibold">{s.tipoSolicitud}</td>
-                            <td className="p-3.5">{s.destino}</td>
-                            <td className="p-3.5 font-extrabold">${s.monto.toLocaleString("es-CL")}</td>
-                            <td className="p-3.5"><span className={`px-2 py-1 rounded-full text-[11px] font-bold ${plazoInfo.color}`}>{plazoInfo.texto}</span></td>
-                            <td className="p-3.5">
-                              <span className="font-bold">{s.estado}</span>
-                              {tieneExcepcion && <div className="text-[10px] font-black text-amber-700 mt-0.5">⚠️ SIN RESPALDO · VALIDAR</div>}
-                            </td>
-                            <td className="p-3.5">
-                              {s.numeroRendicion === "PENDIENTE" ? (
-                                <button
-                                  onClick={() => { setModalAsignar(s); setNumRendicionInput("REND-2026-"); }}
-                                  className="bg-[#E31E24] text-white px-3 py-1.5 rounded-lg font-bold text-xs"
-                                >
-                                  Transferir + N°
-                                </button>
-                              ) : s.estado.includes("Por Auditar") || s.estado.includes("Excepción") ? (
-                                <button
-                                  onClick={() => setSolicitudes(prev => prev.map(item => item.id === s.id ? { ...item, estado: "Aprobado y Cerrado" } : item))}
-                                  className="bg-emerald-600 text-white px-3 py-1.5 rounded-lg font-bold text-xs"
-                                >
-                                  Aprobar Cierre
-                                </button>
-                              ) : (
-                                <span className="text-gray-400 font-semibold">Vinculado ✓</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+          <section className="bg-white rounded-xl shadow p-5 space-y-4">
+            <h2 className="text-base font-semibold text-slate-800">Datos de la Rendición</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">
+                  Nº de Rendición existente (opcional)
+                </label>
+                <select
+                  value={rendicionSeleccionadaId}
+                  onChange={e => setRendicionSeleccionadaId(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm bg-white"
+                >
+                  <option value="">Sin Nº (se enviará como PENDIENTE)</option>
+                  {solicitudes.map(s => (
+                    <option key={s.id} value={s.id}>
+                      {s.numeroRendicion || "PENDIENTE"} - {s.destino || s.tipoSolicitud}
+                    </option>
+                  ))}
+                </select>
               </div>
-            )}
-
-            {tabAdmin === "archivador" && (
-              <div className="space-y-4">
-                <h2 className="font-extrabold text-base text-[#111111]">Carpetas Digitales por N° de Rendición y Trabajador</h2>
-                {carpetasRendiciones.length === 0 ? (
-                  <div className="bg-white p-8 rounded-2xl border text-center text-xs text-gray-500">Aún no se han subido boletas o facturas asociadas a un número de rendición.</div>
-                ) : (
-                  <div className="grid md:grid-cols-2 gap-4">
-                    {carpetasRendiciones.map(c => (
-                      <div key={c.id} className="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm space-y-3">
-                        <div className="flex items-center justify-between border-b pb-2.5">
-                          <div>
-                            <div className="font-black text-sm text-[#111111]">📁 {c.numeroRendicion} - {c.trabajador}</div>
-                            <div className="text-xs text-gray-500">{c.destino} · {c.documentos.length} documento(s)</div>
-                          </div>
-                          <span className="text-xs font-extrabold text-[#E31E24]">${c.documentos.reduce((a, b) => a + b.monto, 0).toLocaleString("es-CL")}</span>
-                        </div>
-                        <div className="space-y-2">
-                          {c.documentos.map(d => (
-                            <div key={d.id} className="flex items-center justify-between bg-gray-50 p-2.5 rounded-xl border text-xs">
-                              <div>
-                                <div className="font-bold">{d.tipo} · Folio: {d.folio}</div>
-                                <div className="text-[11px] text-gray-500">{d.comercio} · ${d.monto.toLocaleString("es-CL")}</div>
-                              </div>
-                              {d.archivo ? (
-                                <a href={d.archivo.base64} download={`${c.numeroRendicion}_${d.folio}_${d.archivo.nombre}`} className="bg-[#111111] text-white px-2.5 py-1.5 rounded-lg font-bold text-[11px]">
-                                  Descargar {d.archivo.mimeType.includes("pdf") ? "PDF" : "Foto"}
-                                </a>
-                              ) : (
-                                <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2 py-1 rounded">Sin archivo físico</span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Destino / Obra</label>
+                <input
+                  type="text"
+                  placeholder="Ej: Obra Norte / Oficina Central"
+                  value={destinoObra}
+                  onChange={e => setDestinoObra(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
               </div>
-            )}
-
-            {tabAdmin === "trabajadores" && (
-              <div className="grid md:grid-cols-3 gap-6">
-                <form onSubmit={agregarTrabajador} className="bg-white rounded-2xl border p-5 space-y-3 h-fit">
-                  <h3 className="font-extrabold text-sm">Registrar Nuevo Trabajador</h3>
-                  <input type="text" placeholder="Nombre Completo" value={newWName} onChange={e => setNewWName(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs" required />
-                  <input type="text" placeholder="RUT (Ej: 17.555.444-3)" value={newWRut} onChange={e => setNewWRut(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs" required />
-                  <input type="text" maxLength={4} placeholder="PIN 4 dígitos (Ej: 5678)" value={newWPin} onChange={e => setNewWPin(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs" required />
-                  <input type="text" placeholder="Unidad / Área" value={newWUnidad} onChange={e => setNewWUnidad(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs" />
-                  <input type="email" placeholder="Correo @incen.cl" value={newWEmail} onChange={e => setNewWEmail(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-xs" />
-                  <button type="submit" className="w-full bg-[#E31E24] text-white font-bold py-2.5 rounded-xl text-xs">+ Guardar Trabajador</button>
-                </form>
-                <div className="md:col-span-2 bg-white rounded-2xl border p-5">
-                  <h3 className="font-extrabold text-sm mb-3">Nómina Autorizada INCEN</h3>
-                  <div className="space-y-2">
-                    {workers.map(w => (
-                      <div key={w.id} className="flex items-center justify-between p-3 border rounded-xl text-xs">
-                        <div>
-                          <div className="font-bold text-gray-900">{w.nombre} <span className="text-gray-400 font-normal">({w.rut})</span></div>
-                          <div className="text-[11px] text-gray-500">{w.unidad} · {w.email} · PIN: <strong>{w.pin}</strong></div>
-                        </div>
-                        <button onClick={() => setWorkers(prev => prev.filter(item => item.id !== w.id))} className="text-red-600 font-bold">Eliminar</button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-600 mb-1">Motivo</label>
+                <input
+                  type="text"
+                  placeholder="Motivo del gasto o viaje"
+                  value={motivoSolicitud}
+                  onChange={e => setMotivoSolicitud(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
               </div>
-            )}
-
-            {tabAdmin === "config" && (
-              <div className="bg-white rounded-2xl border p-6 max-w-2xl space-y-4">
-                <h3 className="font-extrabold text-base text-[#111111]">Conexión Google Sheets &amp; Enlace para Trabajadores</h3>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">URL Google Apps Script Conectada (@incen.cl)</label>
-                  <input type="text" value={webhookUrl} onChange={e => setWebhookUrl(e.target.value)} className="w-full border rounded-xl px-3 py-2.5 text-xs font-mono bg-gray-50" />
-                  <p className="text-[11px] text-emerald-700 font-semibold mt-1">✓ Ya vinculada con tu hoja "Control Rendiciones INCEN" y Google Drive.</p>
-                </div>
-                <div className="bg-gray-50 p-4 rounded-xl border space-y-1.5">
-                  <div className="text-xs font-extrabold text-gray-800">Enlace Directo para Compartir al Equipo (Solo Vista Trabajador):</div>
-                  <code className="block text-xs bg-white p-2.5 rounded border text-[#E31E24] font-bold break-all">
-                    {window.location.origin}/?portal=colaborador
-                  </code>
-                </div>
-              </div>
-            )}
-          </main>
-
-          {modalAsignar && (
-            <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-              <form onSubmit={confirmarAsignacionNumero} className="bg-white rounded-2xl max-w-md w-full p-6 space-y-4 shadow-xl">
-                <h3 className="font-extrabold text-base text-[#111111]">Asignar N° de Rendición</h3>
-                <p className="text-xs text-gray-600">
-                  Colaborador: <strong>{modalAsignar.trabajador}</strong> · Monto: <strong>${modalAsignar.monto.toLocaleString("es-CL")}</strong><br/>
-                  Tipo: <strong>{modalAsignar.tipoSolicitud}</strong>
-                </p>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    {modalAsignar.tipoSolicitud.includes("Colación") ? "N° Rendición (Solo control interno · No rendible)" : "N° Rendición (Rendible · Activa plazo 3 días hábiles)"}
-                  </label>
-                  <input type="text" value={numRendicionInput} onChange={e => setNumRendicionInput(e.target.value)} placeholder="Ej: REND-2026-001" className="w-full border-2 border-[#E31E24] rounded-xl px-3.5 py-2.5 text-sm font-black uppercase" required />
-                </div>
-                <div className="flex gap-2 justify-end">
-                  <button type="button" onClick={() => setModalAsignar(null)} className="px-4 py-2 text-xs font-bold text-gray-600">Cancelar</button>
-                  <button type="submit" className="bg-[#E31E24] text-white px-4 py-2 rounded-xl text-xs font-bold">Guardar y Vincular</button>
-                </div>
-              </form>
             </div>
-          )}
+            <div>
+              <label className="block text-xs font-medium text-slate-600 mb-1">
+                Webhook Google Apps Script (opcional)
+              </label>
+              <input
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                value={webhookUrl}
+                onChange={e => setWebhookUrl(e.target.value)}
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+              />
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl shadow p-5 space-y-4">
+            <h2 className="text-base font-semibold text-slate-800">Agregar Documento o Gasto</h2>
+            <form onSubmit={agregarDocumento} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <select
+                value={docTipo}
+                onChange={e => setDocTipo(e.target.value)}
+                className="border rounded-lg px-3 py-2 text-sm bg-white"
+              >
+                <option value="Boleta">Boleta</option>
+                <option value="Factura">Factura</option>
+                <option value="Vale">Vale</option>
+                <option value="Otro">Otro</option>
+              </select>
+              <input
+                type="text"
+                placeholder="Nº Folio / Documento"
+                value={docFolio}
+                disabled={docSinNumero || docSinRespaldo}
+                onChange={e => setDocFolio(e.target.value)}
+                className="border rounded-lg px-3 py-2 text-sm disabled:bg-slate-100"
+              />
+              <input
+                type="text"
+                placeholder="Comercio / Proveedor"
+                value={docComercio}
+                onChange={e => setDocComercio(e.target.value)}
+                className="border rounded-lg px-3 py-2 text-sm"
+              />
+              <input
+                type="number"
+                placeholder="Monto ($)"
+                value={docMonto}
+                onChange={e => setDocMonto(e.target.value)}
+                className="border rounded-lg px-3 py-2 text-sm"
+              />
+
+              <label className="flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={docSinNumero}
+                  onChange={e => setDocSinNumero(e.target.checked)}
+                />
+                Sin número (con respaldo)
+              </label>
+
+              <label className="flex items-center gap-2 text-xs text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={docSinRespaldo}
+                  onChange={e => setDocSinRespaldo(e.target.checked)}
+                />
+                Sin respaldo
+              </label>
+
+              <input
+                type="file"
+                onChange={manejarArchivo}
+                className="text-xs text-slate-600"
+              />
+
+              <button
+                type="submit"
+                className="bg-slate-800 hover:bg-slate-900 text-white rounded-lg px-4 py-2 text-sm font-medium"
+              >
+                + Agregar ítem
+              </button>
+            </form>
+
+            {docsTemp.length > 0 && (
+              <div className="border-t pt-3 space-y-2">
+                <div className="text-xs font-semibold text-slate-600">
+                  Ítems listos para enviar ({docsTemp.length}) — Total: $
+                  {docsTemp.reduce((acc, d) => acc + Number(d.monto || 0), 0).toLocaleString("es-CL")}
+                </div>
+                <ul className="divide-y text-sm">
+                  {docsTemp.map(d => (
+                    <li key={d.id} className="py-1.5 flex justify-between items-center">
+                      <span>
+                        <strong>{d.tipo}</strong> · Folio: {d.folio} · {d.comercio || "Sin comercio"}
+                      </span>
+                      <span className="font-semibold">${Number(d.monto).toLocaleString("es-CL")}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={enviarRendicionFinal}
+                className="bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold"
+              >
+                Enviar Rendición Final
+              </button>
+            </div>
+          </section>
+
+          <section className="bg-white rounded-xl shadow p-5 space-y-3">
+            <h2 className="text-base font-semibold text-slate-800">
+              Rendiciones Registradas ({solicitudes.length}) · Cola offline ({colaSinConexion.length})
+            </h2>
+            {solicitudes.length === 0 ? (
+              <p className="text-sm text-slate-500">Aún no hay rendiciones enviadas en este equipo.</p>
+            ) : (
+              <div className="space-y-2">
+                {solicitudes.map(s => (
+                  <div key={s.id} className="border rounded-lg p-3 text-sm flex flex-col sm:flex-row sm:justify-between gap-1">
+                    <div>
+                      <span className="font-bold text-slate-800">{s.numeroRendicion || "PENDIENTE"}</span>
+                      {" — "}
+                      <span>{s.trabajador || trabajadorLogueado.nombre}</span>
+                      {s.destino ? " · " + s.destino : ""}
+                    </div>
+                    <div className="text-right">
+                      <span className="font-semibold">${Number(s.monto || 0).toLocaleString("es-CL")}</span>
+                      {" · "}
+                      <span className="text-blue-700 font-medium">{s.estado}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
         </div>
       );
     }
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
   </script>
 </body>
 </html>
