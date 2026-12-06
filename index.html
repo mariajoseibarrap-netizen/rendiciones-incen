@@ -288,7 +288,7 @@
   const nuevoEstado = !target
     ? "PENDIENTE"
     : (tieneSinRespaldo ? "En Revisión (Excepción Sin Respaldo)" : "Rendido (Por Auditar)");
-  const resumenDocs = docsTemp.map(d => ⁠ ${d.tipo} ${d.folio} - ${d.comercio} ($${d.monto}) ⁠).join(" | ");
+ const resumenDocs = docsTemp.map(d => ⁠ ${d.tipo} ${d.folio} - ${d.comercio} ($${d.monto}) ⁠).join(" | ");
 
   const payload = {
     numeroRendicion: target?.numeroRendicion || "PENDIENTE",
