@@ -71,8 +71,7 @@
         if (!datosSesion || datosSesion.rol !== "admin") return;
         setCargandoAdmin(true);
         setErrorAdmin("");
-        try {
-          const url = ⁠ ${WEBHOOK_URL}?rut=${encodeURIComponent(datosSesion.rut)}&clave=${encodeURIComponent(datosSesion.clave)} ⁠;
+        try {const url = WEBHOOK_URL + "?rut=" + encodeURIComponent(datosSesion.rut) + "&clave=" + encodeURIComponent(datosSesion.clave);
           const resp = await fetch(url);
           const data = await resp.json();
           if (!data.ok) {
