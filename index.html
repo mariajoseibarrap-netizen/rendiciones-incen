@@ -1,19 +1,32 @@
-<!DOCTYPE html>
+[06-12-26, 18:47:53] Coty : const SHEET_RENDICIONES = "Hoja 1"; // Cámbialo al nombre exacto de tu pestaña de rendiciones
+const SHEET_USUARIOS = "Usuarios";
+
+function normalizarRutScript(rut) {
+  return String(rut || "").replace(/[^0-9kK]/g, "").toUpperCase();
+}
+
+function doPost(e) {
+  try {
+    const data = JSON.parse(e.postData.contents || "{}");
+
+    if (data.action === "login") {
+      return responderJson(validarCredenciales(data.rut…
+‎Leer más
+[06-12-26, 18:50:19] Coty : <!DOCTYPE html>
 <html lang="es" translate="no">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="google" content="notranslate" />
   <meta name="theme-color" content="#0f172a" />
-  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Rendiciones INCEN" />
   <title>Portal Rendiciones - INCEN</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-  <script crossorigin src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.2/babel.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <style>
     body { -webkit-tap-highlight-color: transparent; }
     input, select, textarea { font-size: 16px !important; }
@@ -26,7 +39,7 @@
     const { useState, useEffect } = React;
 
     // Reemplaza por tu URL de implementación Apps Script terminada en /exec
-    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyrqEPTq-wgW-anRae4wCdra3LAWgKZdKMceTD0lIZbR-19fqcXbSaa1-P7x0WsxXD/exec";
+    const WEBHOOK_URL = "https://script.google.com/macros/s/TU_ID_DE_IMPLEMENTACION/exec";
     const SESSION_KEY = "incen_sesion_v1";
 
     function formatearRutVisual(rut) {
@@ -35,8 +48,9 @@
       const cuerpo = limpio.slice(0, -1);
       const dv = limpio.slice(-1);
       const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-      return conPuntos + "-" + dv;
-}
+      return ⁠ ${conPuntos}-${dv} ⁠;
+    }
+
     function App() {
       const [sesion, setSesion] = useState(() => {
         try {
@@ -71,7 +85,8 @@
         if (!datosSesion || datosSesion.rol !== "admin") return;
         setCargandoAdmin(true);
         setErrorAdmin("");
-        try {const url = WEBHOOK_URL + "?rut=" + encodeURIComponent(datosSesion.rut) + "&clave=" + encodeURIComponent(datosSesion.clave);
+        try {
+          const url = ⁠ ${WEBHOOK_URL}?rut=${encodeURIComponent(datosSesion.rut)}&clave=${encodeURIComponent(datosSesion.clave)} ⁠;
           const resp = await fetch(url);
           const data = await resp.json();
           if (!data.ok) {
@@ -415,6 +430,457 @@
                             <td className="py-2.5 pr-3">{r.RUT || r.rut || "-"}</td>
                             <td className="py-2.5 pr-3">{r.Motivo || r.motivo || "-"}</td>
                             <td className="py-2.5 pr-3">${Number(r.Monto || r.monto || 0).toLocaleString("es-CL")}</td>
+                            <td className="py-2.5 font-medium">{r.Estado || r.estado || "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
+[06-12-26, 18:58:53] Coty : <!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="google" content="notranslate" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+‎Leer más
+[06-12-26, 19:07:42] Coty : return ⁠ ${conPuntos}-${dv} ⁠;
+[06-12-26, 19:09:24] Coty : return conPuntos + "-" + dv;
+[06-12-26, 19:12:37] Coty : const url = WEBHOOK_URL + "?rut=" + encodeURIComponent(datosSesion.rut) + "&clave=" + encodeURIComponent(datosSesion.clave);
+[06-12-26, 19:18:06] Coty : <!DOCTYPE html>
+<html lang="es" translate="no">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="google" content="notranslate" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Rendiciones INCEN" />
+  <title>Portal Rendiciones - INCEN</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+  <script crossorigin src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.26.2/babel.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; }
+    input, select, textarea { font-size: 16px !important; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    const WEBHOOK_URL = "https://script.google.com/macros/s/AKfycbyrqEPTq-wgW-anRae4wCdra3LAWgKZdKMceTD0lIZbR-19fqcXbSaa1-P7x0WsxXD/exec";
+    const SESSION_KEY = "incen_sesion_v1";
+
+    function formatearRutVisual(rut) {
+      const limpio = (rut || "").toString().replace(/[^0-9kK]/g, "").toUpperCase();
+      if (limpio.length < 2) return limpio;
+      const cuerpo = limpio.slice(0, -1);
+      const dv = limpio.slice(-1);
+      const conPuntos = cuerpo.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+      return conPuntos + "-" + dv;
+    }
+
+    function App() {
+      const [sesion, setSesion] = useState(() => {
+        try {
+          const raw = sessionStorage.getItem(SESSION_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch {
+          return null;
+        }
+      });
+
+      const [rutLogin, setRutLogin] = useState("");
+      const [claveLogin, setClaveLogin] = useState("");
+      const [cargandoLogin, setCargandoLogin] = useState(false);
+      const [errorLogin, setErrorLogin] = useState("");
+
+      // Formulario trabajador
+      const [tipoSolicitud, setTipoSolicitud] = useState("Rendición de Gastos");
+      const [numeroRendicion, setNumeroRendicion] = useState("");
+      const [destino, setDestino] = useState("");
+      const [motivo, setMotivo] = useState("");
+      const [monto, setMonto] = useState("");
+      const [detalleDocumentos, setDetalleDocumentos] = useState("");
+      const [enviando, setEnviando] = useState(false);
+      const [aviso, setAviso] = useState(null);
+
+      // Vista principal (solo admin)
+      const [registrosAdmin, setRegistrosAdmin] = useState([]);
+      const [cargandoAdmin, setCargandoAdmin] = useState(false);
+      const [errorAdmin, setErrorAdmin] = useState("");
+
+      async function cargarPortalPrincipal(datosSesion) {
+        if (!datosSesion || datosSesion.rol !== "admin") return;
+        setCargandoAdmin(true);
+        setErrorAdmin("");
+        try {
+          const url = WEBHOOK_URL + "?rut=" + encodeURIComponent(datosSesion.rut) + "&clave=" + encodeURIComponent(datosSesion.clave);
+          const resp = await fetch(url);
+          const data = await resp.json();
+          if (!data.ok) {
+            throw new Error(data.error || "No se pudieron cargar las rendiciones.");
+          }
+          setRegistrosAdmin(data.registros || []);
+        } catch (err) {
+          setErrorAdmin(err.message || "Error al cargar el portal principal.");
+        } finally {
+          setCargandoAdmin(false);
+        }
+      }
+
+      useEffect(() => {
+        if (sesion && sesion.rol === "admin") {
+          cargarPortalPrincipal(sesion);
+        }
+      }, [sesion]);
+
+      async function iniciarSesion(e) {
+        e.preventDefault();
+        setErrorLogin("");
+        setCargandoLogin(true);
+
+        const rutForm = formatearRutVisual(rutLogin);
+        try {
+          const resp = await fetch(WEBHOOK_URL, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "login",
+              rut: rutForm,
+              clave: claveLogin.trim()
+            })
+          });
+
+          const data = await resp.json();
+          if (!data.ok) {
+            throw new Error(data.error || "RUT o clave incorrectos.");
+          }
+
+          const nuevaSesion = {
+            rut: data.rutFormateado || rutForm,
+            nombre: data.nombre || "Usuario INCEN",
+            correo: data.correo || "",
+            rol: data.rol || "trabajador",
+            clave: claveLogin.trim()
+          };
+
+          setSesion(nuevaSesion);
+          setClaveLogin("");
+          try {
+            sessionStorage.setItem(SESSION_KEY, JSON.stringify(nuevaSesion));
+          } catch {}
+        } catch (err) {
+          setErrorLogin(err.message || "No se pudo validar el acceso.");
+        } finally {
+          setCargandoLogin(false);
+        }
+      }
+
+      function cerrarSesion() {
+        setSesion(null);
+        setRegistrosAdmin([]);
+        setAviso(null);
+        try {
+          sessionStorage.removeItem(SESSION_KEY);
+        } catch {}
+      }
+
+      async function enviarRendicion(e) {
+        e.preventDefault();
+        if (!sesion) return;
+        setEnviando(true);
+        setAviso(null);
+
+        try {
+          const montoNum = Number(monto || 0);
+          if (!montoNum || montoNum <= 0) {
+            throw new Error("Ingresa un monto mayor a $0.");
+          }
+
+          const payload = {
+            rut: sesion.rut,
+            clave: sesion.clave,
+            trabajador: sesion.nombre,
+            correo: sesion.correo,
+            tipoSolicitud: tipoSolicitud,
+            numeroRendicion: numeroRendicion.trim(),
+            destino: destino.trim(),
+            motivo: motivo.trim(),
+            monto: montoNum,
+            detalleDocumentos: detalleDocumentos.trim(),
+            estado: "Solicitado (Por Transferir)"
+          };
+
+          await fetch(WEBHOOK_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(payload)
+          });
+
+          setAviso({
+            tipo: "ok",
+            texto: "Rendición enviada a tu RUT (" + sesion.rut + ")."
+          });
+          setNumeroRendicion("");
+          setDestino("");
+          setMotivo("");
+          setMonto("");
+          setDetalleDocumentos("");
+
+          if (sesion.rol === "admin") {
+            cargarPortalPrincipal(sesion);
+          }
+        } catch (err) {
+          setAviso({
+            tipo: "error",
+            texto: err.message || "Error al enviar la rendición."
+          });
+        } finally {
+          setEnviando(false);
+        }
+      }
+
+      if (!sesion) {
+        return (
+          <div className="min-h-screen flex items-center justify-center p-4">
+            <div className="w-full max-w-md bg-white rounded-2xl shadow-md p-6 space-y-5">
+              <div>
+                <span className="inline-block text-xs font-semibold uppercase tracking-wider bg-slate-900 text-white px-2.5 py-1 rounded-full">
+                  Finanzas INCEN
+                </span>
+                <h1 className="text-2xl font-bold text-slate-900 pt-2">Acceso al Portal</h1>
+                <p className="text-sm text-slate-600">
+                  Ingresa con tu RUT y clave asignada.
+                </p>
+              </div>
+
+              <form onSubmit={iniciarSesion} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">RUT</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej: 17.058.859-2"
+                    value={rutLogin}
+                    onChange={(e) => setRutLogin(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Clave</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Ingresa tu clave"
+                    value={claveLogin}
+                    onChange={(e) => setClaveLogin(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  />
+                </div>
+
+                {errorLogin && (
+                  <p className="text-sm text-red-600 bg-red-50 border border-red-200 rounded-xl p-3">
+                    {errorLogin}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={cargandoLogin}
+                  className="w-full bg-slate-900 hover:bg-slate-800 disabled:bg-slate-400 text-white font-semibold py-3.5 rounded-xl transition"
+                >
+                  {cargandoLogin ? "Validando..." : "Ingresar"}
+                </button>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen pb-10">
+          <header className="sticky top-0 z-10 bg-slate-900 text-white px-4 py-3.5 shadow">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-xs text-slate-300 truncate">
+                  {sesion.nombre} · {sesion.rol === "admin" ? "Administradora" : "Trabajador"}
+                </p>
+                <p className="text-sm font-semibold">RUT: {sesion.rut}</p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarSesion}
+                className="shrink-0 text-xs bg-slate-800 hover:bg-slate-700 border border-slate-600 px-3 py-2 rounded-lg"
+              >
+                Salir
+              </button>
+            </div>
+          </header>
+
+          <main className="max-w-4xl mx-auto p-4 space-y-6">
+            <section className="max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+              <div>
+                <h1 className="text-xl font-bold text-slate-900">Solicitar Rendición</h1>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  RUT bloqueado a tu cuenta: <strong>{sesion.rut}</strong>
+                </p>
+              </div>
+
+              {aviso && (
+                <div
+                  className={"rounded-xl p-3.5 text-sm border " + (
+                    aviso.tipo === "ok"
+                      ? "bg-emerald-50 text-emerald-900 border-emerald-200"
+                      : "bg-red-50 text-red-900 border-red-200"
+                  )}
+                >
+                  {aviso.texto}
+                </div>
+              )}
+
+              <form onSubmit={enviarRendicion} className="space-y-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Tipo de solicitud</label>
+                  <select
+                    value={tipoSolicitud}
+                    onChange={(e) => setTipoSolicitud(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-3"
+                  >
+                    <option value="Rendición de Gastos">Rendición de Gastos</option>
+                    <option value="Fondo a Rendir">Fondo a Rendir</option>
+                    <option value="Viático / Traslado">Viático / Traslado</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">N° de Rendición</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: 1045 (opcional)"
+                    value={numeroRendicion}
+                    onChange={(e) => setNumeroRendicion(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Destino / Obra</label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Santiago / Obra"
+                    value={destino}
+                    onChange={(e) => setDestino(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Motivo</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej: Compra de materiales o traslado"
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Monto ($)</label>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min="1"
+                    required
+                    placeholder="Ej: 25000"
+                    value={monto}
+                    onChange={(e) => setMonto(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">Detalle documentos</label>
+                  <textarea
+                    rows="2"
+                    placeholder="Boletas, facturas o detalle"
+                    value={detalleDocumentos}
+                    onChange={(e) => setDetalleDocumentos(e.target.value)}
+                    className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={enviando}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 text-white font-bold py-4 rounded-xl transition"
+                >
+                  {enviando ? "Enviando..." : "Enviar Solicitud"}
+                </button>
+              </form>
+            </section>
+
+            {sesion.rol === "admin" && (
+              <section className="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-lg font-bold text-slate-900">Portal Principal (Solo Administradora)</h2>
+                  <button
+                    type="button"
+                    onClick={() => cargarPortalPrincipal(sesion)}
+                    className="text-xs bg-slate-900 text-white px-3 py-2 rounded-lg"
+                  >
+                    Actualizar
+                  </button>
+                </div>
+
+                {cargandoAdmin && <p className="text-sm text-slate-500">Cargando registros...</p>}
+                {errorAdmin && <p className="text-sm text-red-600">{errorAdmin}</p>}
+
+                {!cargandoAdmin && !errorAdmin && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-200 text-slate-600">
+                          <th className="py-2 pr-3">Trabajador</th>
+                          <th className="py-2 pr-3">RUT</th>
+                          <th className="py-2 pr-3">Motivo</th>
+                          <th className="py-2 pr-3">Monto</th>
+                          <th className="py-2">Estado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {registrosAdmin.map((r, i) => (
+                          <tr key={i} className="border-b border-slate-100">
+                            <td className="py-2.5 pr-3">{r.Trabajador || r.trabajador || "-"}</td>
+                            <td className="py-2.5 pr-3">{r.RUT || r.rut || "-"}</td>
+                            <td className="py-2.5 pr-3">{r.Motivo || r.motivo || "-"}</td>
+                            <td className="py-2.5 pr-3">{"$" + Number(r.Monto || r.monto || 0).toLocaleString("es-CL")}</td>
                             <td className="py-2.5 font-medium">{r.Estado || r.estado || "-"}</td>
                           </tr>
                         ))}
